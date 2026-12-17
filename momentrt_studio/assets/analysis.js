@@ -981,7 +981,7 @@ function sectionPanel(box, tab) {
     const { step, refine, contactStep } = tab.model;
     const spacing = refine === "None" ? step : Math.min(step, contactStep ?? step);
     const longest = Math.max(width, depth);
-    const pitch = Math.max(longest / 384, Math.min(longest / 128, spacing / 12));
+    const pitch = Math.max(longest / 480, Math.min(longest / 128, spacing / 12));
     shape = [width, width, depth].map((length) => 2 * Math.ceil(length / (2 * pitch)) + 1);
   }
   slider.max = shape[axis] - 1;

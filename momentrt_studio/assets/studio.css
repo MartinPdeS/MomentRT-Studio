@@ -2413,8 +2413,11 @@ button {
 }
 #meshPresets button {
   flex: 1;
-  gap: 6px;
-  padding: 0;
+  flex-direction: column;
+  height: auto;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 0;
   min-width: 0;
 }
 #fields.meshEditor h5 {

@@ -84,7 +84,7 @@ def evaluate(
     if not (0.1 <= width <= 100 and 0.1 <= depth <= 100 and 0.01 <= step <= 100):
         raise ValueError("Use dimensions of 0.1–100 mm and a mesh step of 0.01–100 mm.")
     nodes = (math.ceil(width / step) + 1) ** 2 * (math.ceil(depth / step) + 1)
-    limit = {"P1": 25000, "SP3": 9000, "P3": 2500}[model]
+    limit = {"P1": 25000, "SP3": 9000, "P3": 3500}[model]
     if nodes > limit:
         raise ValueError(f"Increase the mesh step. Studio limits {model} to {limit:,} grid nodes.")
 

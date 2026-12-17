@@ -40,6 +40,14 @@ try:
         assert page.locator("[data-setting=radius] input").input_value() == "0.55"
         page.click("#undo")
         assert page.input_value("#inclusionShape") == "Box"
+        page.locator("#sections").get_by_text("Mesh", exact=True).click()
+        extra_fine = page.locator("#meshPresets").get_by_text("Extra Fine", exact=True)
+        extra_fine.click()
+        assert extra_fine.get_attribute("aria-pressed") == "true"
+        assert page.input_value("[data-setting=step] input") == "0.25"
+        assert page.input_value("[data-setting=contactStep] input") == "0.15"
+        page.click("#undo")
+        assert extra_fine.get_attribute("aria-pressed") == "false"
         page.locator("#run").click()
         page.wait_for_selector("#state:text-is('Solved')", timeout=95000)
         page.locator("#sceneButton").click()

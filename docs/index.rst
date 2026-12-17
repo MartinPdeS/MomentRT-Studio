@@ -11,7 +11,7 @@ mesh, then select **Validate** and **Run simulation**. The inspector
 reports detector power, sampled areas, energy balance and model limitations.
 Inspect the fluence plot and repeat with smaller mesh steps before
 interpreting the readings. Studio caps FEM nodes at 25,000 for P1, 9,000
-for SP3 and 2,500 for P3 to bound interactive solves.
+for SP3 and 3,500 for P3 to bound interactive solves.
 
 **Save JSON** downloads the project settings for reopening or dropping
 onto the workspace. Older projects saved in this browser remain accessible
@@ -86,17 +86,20 @@ neighborhood and transition around the disk. OptiFEM uses an enclosing
 ball. The actual edge lengths vary. Keep local size at or below global
 size when running mesh studies.
 
-Choose **Coarse**, **Medium** or **Fine** to update the mesh preview.
+Choose **Coarse**, **Medium**, **Fine** or **Extra Fine** to update the mesh preview.
 The table gives global and contact targets in millimeters. Only the
 global target applies to Cartesian meshes or when refinement is off.
 
-======  ===========  ===========  ===========
-Solver  Coarse       Medium       Fine
-======  ===========  ===========  ===========
-P1      0.75 / 0.45  0.50 / 0.35  0.35 / 0.20
-SP3     0.75 / 0.45  0.50 / 0.35  0.43 / 0.27
-P3      0.90 / 0.60  0.65 / 0.45  0.50 / 0.35
-======  ===========  ===========  ===========
+======  ===========  ===========  ===========  ===========
+Solver  Coarse       Medium       Fine         Extra Fine
+======  ===========  ===========  ===========  ===========
+P1      0.75 / 0.45  0.50 / 0.35  0.35 / 0.20  0.25 / 0.15
+SP3     0.75 / 0.45  0.50 / 0.35  0.43 / 0.27  0.35 / 0.20
+P3      0.90 / 0.60  0.65 / 0.45  0.50 / 0.35  0.45 / 0.30
+======  ===========  ===========  ===========  ===========
+
+Extra Fine increases solve time and memory use, especially for full P3.
+It leaves the refinement regions and the 3D display spacing unchanged.
 
 Enter other sizes for a **Custom** mesh. Check the node count against
 the solver limit, especially for complex geometries. Compare detector
@@ -303,7 +306,7 @@ its detector. **Matrix CSV** includes both units.
 **Section** displays an XY, XZ or YZ plane. For tetrahedral models,
 Studio interpolates nodal values directly inside each intersected
 tetrahedron, including for layer and inclusion effects. The mesh and
-contact steps set the sampling density, capped at 385 points per axis.
+contact steps set the sampling density, capped at 481 points per axis.
 The 3D display step does not limit these sections. Finer sampling cannot
 recover features unresolved by the mesh. Cartesian models and differences
 between separate projects use their existing display grids.

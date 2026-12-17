@@ -767,16 +767,19 @@ const meshSizes = {
     [0.75, 0.45],
     [0.5, 0.35],
     [0.35, 0.2],
+    [0.25, 0.15],
   ],
   SP3: [
     [0.75, 0.45],
     [0.5, 0.35],
     [0.43, 0.27],
+    [0.35, 0.2],
   ],
   P3: [
     [0.9, 0.6],
     [0.65, 0.45],
     [0.5, 0.35],
+    [0.45, 0.3],
   ],
 };
 function meshSummary() {
@@ -785,7 +788,7 @@ function meshSummary() {
     stats = current.plots.stats;
   if (!panel) return;
   const { step, width, depth, solver } = current.model;
-  const limit = { P1: 25000, SP3: 9000, P3: 2500 }[solver];
+  const limit = { P1: 25000, SP3: 9000, P3: 3500 }[solver];
   panel.innerHTML = "<h5>Mesh statistics</h5>";
   if (!stats) {
     if (step > 0 && width > 0 && depth > 0) {
@@ -1137,7 +1140,7 @@ function render() {
           "<h5>Resolution" + (selected < 0 ? "<span>Custom</span>" : "") + "</h5>",
         );
         fields.append(presets);
-        for (const [i, name] of ["Coarse", "Medium", "Fine"].entries()) {
+        for (const [i, name] of ["Coarse", "Medium", "Fine", "Extra Fine"].entries()) {
           const [step, contactStep] = sizes[i];
           const pick = button(presets, name, () => {
             if (i === selected || current.busy) return;
@@ -1149,7 +1152,7 @@ function render() {
           pick.setAttribute("aria-pressed", String(i === selected));
           pick.disabled = !!busy;
           pick.title = name + " · " + step + " mm" + (local ? " / " + contactStep + " mm at contacts" : "");
-          const n = [2, 3, 5][i],
+          const n = [2, 3, 5, 7][i],
             d = 30 / n;
           let path = "";
           for (let j = 0; j < n; j++) {
@@ -2689,6 +2692,7 @@ const infoDescriptions = {
   Coarse: "Use larger elements for a quick mesh preview. Check small features and contact sampling.",
   Medium: "Use intermediate element sizes. The preset keeps the selected refinement regions and distance.",
   Fine: "Use smaller elements for more detail. Compare detector readings across resolutions to check convergence.",
+  "Extra Fine": "Use the smallest preset elements to check fine features and detector power. Expect longer solves and higher memory use.",
   "Display grid": "Set the interpolation spacing for results. This does not refine the finite-element mesh.",
   quality:
     "Mean ratio measures shape. A regular tetrahedron scores 1 and a degenerate one scores 0. It does not establish convergence.",
