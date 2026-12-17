@@ -333,6 +333,8 @@ def evaluate(
                     "unit": "mm⁻²" if key == "banana" else "dimensionless",
                     "signed": key == "banana" and minimum < 0,
                 }
+                if interpolated:
+                    response[key]["nodal"] = field.values.magnitude.ravel().tolist()
             return response
         response.update(
             report=result.summary() + "\n\n" + report.summary(),
@@ -353,9 +355,12 @@ def evaluate(
             "interpolated": isinstance(mesh, MomentRT.TetrahedralMesh),
             "nodalMinimum": float(nodal_values.min()),
         }
+        if isinstance(mesh, MomentRT.TetrahedralMesh):
+            response["grid"]["nodal"] = nodal_values.ravel().tolist()
         if reference:
             return response
         if isinstance(mesh, MomentRT.TetrahedralMesh):
+            response["tetrahedra"] = cells.ravel().tolist()
             # Sample each depth profile on the FEM field independently of the volume texture.
             positions = np.empty((len(disks), 101, 3))
             for index, disk in enumerate(disks):

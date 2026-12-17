@@ -906,6 +906,52 @@ function linkCursor(chart, position) {
     scene.draw();
   });
 }
+// Restrict the linear tetrahedral basis to a plane. Only test pixels in
+// the projected bounds of cells crossing the plane, including shared faces.
+function tetrahedralSection(result, values, axis, offset, a, b, x, y) {
+  const { nodes, tetrahedra } = result;
+  const rows = y.map(() => Array(x.length).fill(null));
+  const dx = x[1] - x[0], dy = y[1] - y[0];
+  const tolerance = 1e-8;
+  for (let k = 0; k < tetrahedra.length; k += 4) {
+    const first = nodes[tetrahedra[k]], second = nodes[tetrahedra[k + 1]],
+      third = nodes[tetrahedra[k + 2]], fourth = nodes[tetrahedra[k + 3]];
+    if (offset < Math.min(first[axis], second[axis], third[axis], fourth[axis]) - tolerance ||
+        offset > Math.max(first[axis], second[axis], third[axis], fourth[axis]) + tolerance) continue;
+    const vertices = [first, second, third, fourth];
+    const columns = vertices.map((p) => (p[a] - x[0]) / dx);
+    const lines = vertices.map((p) => (p[b] - y[0]) / dy);
+    const left = Math.max(0, Math.ceil(Math.min(...columns) - tolerance));
+    const right = Math.min(x.length - 1, Math.floor(Math.max(...columns) + tolerance));
+    const top = Math.max(0, Math.ceil(Math.min(...lines) - tolerance));
+    const bottom = Math.min(y.length - 1, Math.floor(Math.max(...lines) + tolerance));
+    // Rows of the inverse edge matrix are the three barycentric gradients.
+    const edges = vertices.slice(1).map((p) => [p[a] - first[a], p[b] - first[b], p[axis] - first[axis]]);
+    const gradients = edges.map((_, i) => {
+      const u = edges[(i + 1) % 3], v = edges[(i + 2) % 3];
+      return [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    });
+    const determinant = gradients[0].reduce((sum, component, i) => sum + component * edges[0][i], 0);
+    if (!determinant) continue;
+    const [g, h, l] = gradients.map((row) => row.map((component) => component / determinant));
+    const dz = offset - first[axis];
+    for (let j = top; j <= bottom; j++) {
+      const v = y[j] - first[b];
+      for (let i = left; i <= right; i++) {
+        if (rows[j][i] !== null) continue;
+        const u = x[i] - first[a];
+        const w1 = g[0] * u + g[1] * v + g[2] * dz;
+        const w2 = h[0] * u + h[1] * v + h[2] * dz;
+        const w3 = l[0] * u + l[1] * v + l[2] * dz;
+        const w0 = 1 - w1 - w2 - w3;
+        if (Math.min(w0, w1, w2, w3) < -tolerance) continue;
+        rows[j][i] = w0 * values[tetrahedra[k]] + w1 * values[tetrahedra[k + 1]] +
+          w2 * values[tetrahedra[k + 2]] + w3 * values[tetrahedra[k + 3]];
+      }
+    }
+  }
+  return rows;
+}
 function sectionPanel(box, tab) {
   const grid = analysisGrid(tab);
   if (!grid) return;
@@ -928,7 +974,17 @@ function sectionPanel(box, tab) {
     readout = document.createElement("output");
   slider.type = "range";
   slider.min = 0;
-  slider.max = grid.shape[axis] - 1;
+  const direct = grid.nodal && tab.result.tetrahedra;
+  let shape = grid.shape;
+  if (direct) {
+    // Oversample the FEM basis in 2D without increasing the 3D texture budget.
+    const { step, refine, contactStep } = tab.model;
+    const spacing = refine === "None" ? step : Math.min(step, contactStep ?? step);
+    const longest = Math.max(width, depth);
+    const pitch = Math.max(longest / 384, Math.min(longest / 128, spacing / 12));
+    shape = [width, width, depth].map((length) => 2 * Math.ceil(length / (2 * pitch)) + 1);
+  }
+  slider.max = shape[axis] - 1;
   slider.setAttribute("aria-label", "Section index");
   slider.dataset.info = "Section index";
   const indices = (tab.section ??= [0.5, 0.5, 0.5]);
@@ -937,7 +993,7 @@ function sectionPanel(box, tab) {
   button(nav, "PNG", () => exportPlot(profile, "png")).className = "exportStart";
   button(nav, "SVG", () => exportPlot(profile, "svg"));
   box.append(profile);
-  const axes = grid.shape.map((n, i) =>
+  const axes = shape.map((n, i) =>
     Array.from({ length: n }, (_, k) => (i === 2 ? (depth * k) / (n - 1) : width * (k / (n - 1) - 0.5))),
   );
   const names = ["X", "Y", "Z"];
@@ -947,15 +1003,17 @@ function sectionPanel(box, tab) {
     indices[axis] = slider.valueAsNumber / +slider.max;
     coords[axis] = axes[axis][slider.valueAsNumber];
     readout.textContent = names[axis] + " " + +coords[axis].toFixed(3) + " mm";
-    const z = axes[b].map((_, j) =>
-      axes[a].map((_, i) => {
-        const ijk = [];
-        ijk[axis] = slider.valueAsNumber;
-        ijk[a] = i;
-        ijk[b] = j;
-        return grid.values[(ijk[0] * grid.shape[1] + ijk[1]) * grid.shape[2] + ijk[2]];
-      }),
-    );
+    const z = direct
+      ? tetrahedralSection(tab.result, grid.nodal, axis, coords[axis], a, b, axes[a], axes[b])
+      : axes[b].map((_, j) =>
+          axes[a].map((_, i) => {
+            const ijk = [];
+            ijk[axis] = slider.valueAsNumber;
+            ijk[a] = i;
+            ijk[b] = j;
+            return grid.values[(ijk[0] * grid.shape[1] + ijk[1]) * grid.shape[2] + ijk[2]];
+          }),
+        );
     if (scene.field && scene.tab === tab && !$("stage").hidden) {
       scene.draw();
     }

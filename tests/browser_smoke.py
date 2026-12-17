@@ -25,6 +25,17 @@ try:
         assert page.input_value("#inclusionShape") == "Sphere"
         page.locator(".objectRow").get_by_text("Inclusion 2").click()
         assert page.input_value("#inclusionShape") == "Box"
+        page.keyboard.down("Delete")
+        page.keyboard.down("Delete")
+        page.keyboard.up("Delete")
+        assert page.locator(".objectRow").count() == 1
+        assert page.input_value("#inclusionShape") == "Sphere"
+        page.click("#undo")
+        page.locator(".objectRow").get_by_text("Inclusion 2").click()
+        page.keyboard.press("Backspace")
+        assert page.locator(".objectRow").count() == 1
+        page.click("#undo")
+        page.locator(".objectRow").get_by_text("Inclusion 2").click()
         page.select_option("#inclusionShape", "Sphere")
         assert page.locator("[data-setting=radius] input").input_value() == "0.55"
         page.click("#undo")
@@ -43,6 +54,11 @@ try:
                 return ["circle", "rect"].every(type => shapes.some(shape => shape.type === type));
             }"""
         )
+        assert page.evaluate("""() => {
+            const {x, y, z} = document.getElementById("profile").data[0];
+            const [nx, ny, nz] = current.result.grid.shape;
+            return x.length > nx && y.length > nz && z.every(row => row.every(Number.isFinite));
+        }""")
         assert not errors, errors
         print(page.locator("#statusbar").inner_text())
         for warning in page.locator(".resultChecks .warning").all_text_contents():

@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Sample Section plots directly from the tetrahedral solution so mesh refinement reveals finer detail in fluence, adjoint, absorption sensitivity and material effects.
+- Remove a selected object with Delete or Backspace. Undo restores it, and the last source and detector stay protected.
+
 ## [0.2.0] - 2026-12-17
 
 - Extract the MomentRT browser editor, loopback server and simulation worker into a standalone application.

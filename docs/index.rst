@@ -211,7 +211,7 @@ interpolation on the display grid. Change is the signed difference
 divided by the magnitude of the reference, shown as a percentage.
 A dash indicates an undefined percentage.
 
-Select **I1** to open the nearest XZ grid section. The dotted outline
+Select **I1** to open the nearest XZ section. The dotted outline
 shows the inclusion’s intersection with that plane. In Fluence, the
 detector table replaces the dB column with the change in collected
 power. Toggle the effect off to return to the original readings.
@@ -244,8 +244,8 @@ the percentage change in collected power. The field table samples each
 layer at its midpoint depth and X = Y = 0 by interpolation on the display
 grid. Each row samples the combined effect of all layers at that point.
 It does not estimate an individual layer's contribution. Select a row to
-open the nearest XY section. For thin layers, reduce the display spacing
-and check mesh convergence before interpreting the difference.
+open the nearest XY section. For thin layers, check mesh convergence before
+interpreting the difference.
 
 **Layer effect** also works in **Adjoint** and **Absorption sensitivity**
 for P1. Each sensitivity field uses its own detected power for normalization.
@@ -300,7 +300,13 @@ retaining all contacts for refinement. Each cell reports collected µW
 or the percentage of that row's injected power. Select a cell to highlight
 its detector. **Matrix CSV** includes both units.
 
-**Section** displays an XY, XZ or YZ plane sampled on the display grid.
+**Section** displays an XY, XZ or YZ plane. For tetrahedral models,
+Studio interpolates nodal values directly inside each intersected
+tetrahedron, including for layer and inclusion effects. The mesh and
+contact steps set the sampling density, capped at 385 points per axis.
+The 3D display step does not limit these sections. Finer sampling cannot
+recover features unresolved by the mesh. Cartesian models and differences
+between separate projects use their existing display grids.
 Its 3D outline and hover marker track the chosen plane in volume mode.
 The bottom panel groups power and detector measurements on the left
 and field profiles on the right. **Energy** shows absolute power and

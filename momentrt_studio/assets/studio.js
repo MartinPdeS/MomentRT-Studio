@@ -714,6 +714,19 @@ const scene = new Workbench(
     edited();
   },
 );
+function canDeleteObject(type, index) {
+  const objects = current.model[type];
+  return !current.busy && !!objects?.[index] && (type === "spheres" || objects.length > 1);
+}
+function deleteObject(type, index) {
+  if (!canDeleteObject(type, index)) return;
+  remember();
+  current.model[type].splice(index, 1);
+  current.hidden.clear();
+  if (index < current.index) current.index--;
+  current.index = Math.max(0, Math.min(current.index, current.model[type].length - 1));
+  edited();
+}
 function addObject(type, original) {
   const m = current.model,
     list = m[type];
@@ -1002,13 +1015,7 @@ function render() {
         menu.open = false;
         notify("Copied " + title);
       });
-      button(actions, "Delete", () => {
-        remember();
-        model[type].splice(i, 1);
-        current.hidden.clear();
-        current.index = Math.max(0, Math.min(idx, model[type].length - 1));
-        edited();
-      }).disabled = busy || (type !== "spheres" && model[type].length === 1);
+      button(actions, "Delete", () => deleteObject(type, i)).disabled = !canDeleteObject(type, i);
     }
     if (objectClipboard) button(objects, "Paste", pasteObject).disabled = busy;
   }
@@ -1680,7 +1687,8 @@ async function display(view) {
         const summary = $("contrastSummary");
         if (summary) contrastSummary(summary, tab, field, baseline);
         const values = field.values.map((value, i) => value - reference.values[i]);
-        field = { ...field, values, signed: true, effect: true, nodalMinimum: 0 };
+        const nodal = field.nodal?.map((value, i) => value - reference.nodal[i]);
+        field = { ...field, values, nodal, signed: true, effect: true, nodalMinimum: 0 };
       }
       $("stage").hidden = false;
       $("message").textContent = "";
@@ -1723,7 +1731,7 @@ async function display(view) {
               throw Error("Relative change is undefined at zero reference values. Use Difference.");
             return relative ? (100 * (v - baseline)) / baseline : v - baseline;
           });
-          field = { ...field, values, unit: relative ? "%" : field.unit, effect: true, signed: true, nodalMinimum: 0 };
+          field = { ...field, values, nodal: null, unit: relative ? "%" : field.unit, effect: true, signed: true, nodalMinimum: 0 };
         }
       }
       scene.show(tab, field);
@@ -2652,7 +2660,7 @@ const infoDescriptions = {
   inspectorToggle: "Collapse the left inspector for a wider view. Use the same arrow to bring it back.",
   visibility: "Toggle this object's outline in the scene. Hidden objects still participate in the simulation.",
   Duplicate: "Make an offset copy of the selected object with the same properties.",
-  Delete: "Remove the selected object from the model. At least one source and one detector must remain.",
+  Delete: "Press Delete or Backspace to remove the selected object. At least one source and one detector must remain.",
   "Optical coefficient presets": "Choose a pair of absorption and reduced scattering coefficients for this material.",
   preset:
     "Apply the selected absorption and reduced scattering values. The refractive index and phase function stay unchanged.",
@@ -2857,6 +2865,9 @@ document.addEventListener("keydown", (event) => {
     !current ||
     $("editor").hidden ||
     document.querySelector("dialog[open]") ||
+    event.defaultPrevented ||
+    event.isComposing ||
+    event.target.isContentEditable ||
     event.target.matches("input,select,textarea")
   )
     return;
@@ -2874,6 +2885,9 @@ document.addEventListener("keydown", (event) => {
     } else if (key === "v" && objectClipboard) pasteObject();
     else return;
     event.preventDefault();
+  } else if ((key === "delete" || key === "backspace") && !event.altKey && !event.shiftKey && current.selection) {
+    event.preventDefault();
+    if (!event.repeat) deleteObject(current.selection, current.index);
   } else if (key === "escape" && current.drawLine) {
     current.drawLine = false;
     current.lineStart = null;
@@ -2948,7 +2962,7 @@ function exportPlot(chart, format) {
 }
 Object.assign(infoDescriptions, {
   Matrix: "Measure each source separately with all contact refinement retained. Select a detector to highlight it.",
-  Section: "Explore a two-dimensional cut of the display grid. Hover to locate the point in 3D.",
+  Section: "Inspect a cross-section of the solved field. Hover to locate the point in 3D.",
   perspective: "Toggle between orthographic and perspective projection.",
   cancel: "Stop the active simulation and keep the previous solution.",
   previous: "Open the last solved model and its results in another tab without running a simulation.",
@@ -2956,7 +2970,7 @@ Object.assign(infoDescriptions, {
   "Run matrix": "Measure each source separately. Every row requires one solver run.",
   Normalize: "Divide each curve by its own largest absolute value. Negative readings retain their sign.",
   "Log Y": "Switch to a logarithmic vertical axis when every value is positive.",
-  "Section index": "Move the section through the display grid. The outline follows in the 3D view.",
+  "Section index": "Move the section through the sample. The outline follows in the 3D view.",
   "Section plane": "Select XY, XZ or YZ to inspect a cross-section.",
   Opacity: "Set the transparency of this object in the editor.",
   objectColor: "Choose the color for this object in the editor and results.",
