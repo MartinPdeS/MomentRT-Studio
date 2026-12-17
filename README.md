@@ -6,16 +6,18 @@ Studio contains the browser interface, local Python server and simulation worker
 
 ## Run locally
 
-Use Python 3.12 or newer. From this checkout, install the package and launch the editor.
+Use Python 3.12 or newer. Install from PyPI with `python -m pip install MomentRT-Studio`
+or from Anaconda with `conda install -c martinpdes -c conda-forge momentrt-studio`.
+
+Launch the editor in the same environment.
 
 ~~~sh
-python -m pip install .
 MomentRT-Studio
 ~~~
 
 Open [127.0.0.1:8050](http://127.0.0.1:8050) in a WebGL-enabled browser. For another port, use `python -m momentrt_studio --no-browser --port 8051`. The server binds to loopback for single-user use. Press Ctrl+C to stop it.
 
-Open an example, select **Mesh** to inspect the resolution and click **Run simulation**. The [Studio guide](docs/index.rst) explains model setup, field plots, detector comparisons and numerical limitations. Save projects as JSON before switching computers or browser origins.
+Open an example, select **Mesh** to inspect the resolution and click **Run simulation**. The [Studio guide](https://github.com/MartinPdeS/MomentRT-Studio/blob/master/docs/index.rst) explains model setup, field plots, detector comparisons and numerical limitations. Save projects as JSON before switching computers or browser origins.
 
 ## Development
 
@@ -42,6 +44,6 @@ Keep the generated files in `momentrt_studio/assets/` alongside frontend changes
 
 ## License
 
-Extracted from the MomentRT development checkout under the [MIT license](LICENSE).
+Extracted from the MomentRT development checkout under the [MIT license](https://github.com/MartinPdeS/MomentRT-Studio/blob/master/LICENSE).
 
 Author · Martin Poinsinet de Sivry-Houle

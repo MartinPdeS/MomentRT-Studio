@@ -3,3 +3,4 @@ recursive-include frontend *.js *.svg *.mjs *.json *.html *.css
 prune frontend/node_modules
 recursive-include docs *.rst *.py
 recursive-include tests *.py
+include conda.recipe/meta.yaml

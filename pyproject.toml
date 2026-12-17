@@ -21,8 +21,22 @@ dependencies = [
 MomentRT-Studio = "momentrt_studio.server:main"
 
 [project.optional-dependencies]
+testing = ["pytest>=8"]
+release = ["martinpdes-maintenance==0.2.5"]
 test = ["pytest>=8", "playwright>=1.45"]
 docs = ["sphinx>=8"]
+
+[project.urls]
+Repository = "https://github.com/MartinPdeS/MomentRT-Studio"
+Issues = "https://github.com/MartinPdeS/MomentRT-Studio/issues"
+Documentation = "https://github.com/MartinPdeS/MomentRT-Studio/blob/master/docs/index.rst"
+
+[tool.mps-maintenance]
+version-file = "momentrt_studio/_version.py"
+version-method = "literal"
+conda-recipe = "conda.recipe/meta.yaml"
+changelog = "CHANGELOG.md"
+repository = "MartinPdeS/MomentRT-Studio"
 
 [tool.setuptools]
 packages = ["momentrt_studio"]

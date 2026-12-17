@@ -1,0 +1,41 @@
+package:
+  name: momentrt-studio
+  version: "0.1.0"
+
+source:
+  path: ..
+
+build:
+  noarch: python
+  number: 0
+  entry_points:
+    - MomentRT-Studio = momentrt_studio.server:main
+  script: '"{{ PYTHON }}" -m pip install . -vv --no-deps --no-build-isolation'
+
+requirements:
+  host:
+    - python 3.12.*
+    - pip
+    - setuptools >=77.0.3
+    - wheel
+  run:
+    - python >=3.12
+    - momentrt >=0.17.0,<0.18
+    - numpy >=2.0
+    - plotly >=6,<8
+
+test:
+  imports:
+    - momentrt_studio.server
+  commands:
+    - MomentRT-Studio --help
+
+about:
+  home: https://github.com/MartinPdeS/MomentRT-Studio
+  license: MIT
+  license_file: LICENSE
+  summary: "Local browser workspace for light transport simulations with MomentRT"
+
+extra:
+  recipe-maintainers:
+    - MartinPdeS

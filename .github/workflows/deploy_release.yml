@@ -1,0 +1,35 @@
+name: Publish release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
+    uses: MartinPdeS/MPSActions/.github/workflows/publish_release.yml@v2
+    with:
+      pypi_package_type: pure
+      pypi_python_version: "3.12"
+      pypi_runner: ubuntu-latest
+      pypi_test_command: MomentRT-Studio --help
+      # A noarch recipe produces one filename on every OS and Python version.
+      # Publish a single artifact for all supported platforms.
+      conda_python_versions: '["3.12"]'
+      conda_os_list: '["ubuntu-latest"]'
+      conda_package_name: momentrt-studio
+      conda_recipe_path: conda.recipe
+      conda_test_command: MomentRT-Studio --help
+      conda_channels: martinpdes,conda-forge
+      release_validation_command: >-
+        python -m pip install "martinpdes-maintenance==0.2.5" &&
+        python -m martinpdes_maintenance.cli check --version "${GITHUB_REF_NAME#v}"
+    secrets:
+      PYPI_API_TOKEN: ${{ secrets.PYPI_API_TOKEN }}
+      ANACONDA_API_TOKEN: ${{ secrets.ANACONDA_API_TOKEN }}
