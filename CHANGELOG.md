@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-18
+
 - Share transport systems across Matrix columns and reuse fixed-geometry responses in Studies.
 - Add fiber direction, launch profile and interface controls, plus a tilted Gaussian example.
 - Track adaptive mesh convergence across source and detector channels and report stopping conditions.
@@ -27,7 +29,8 @@
 - Add axis-aligned box inclusions and eight examples for comparing orientation, depth, material contrast and contact layouts.
 - Compare layer contrast against the background material with the same fitted mesh and inclusions.
 
-[Unreleased]: https://github.com/MartinPdeS/MomentRT-Studio/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/MartinPdeS/MomentRT-Studio/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/MartinPdeS/MomentRT-Studio/releases/tag/v0.4.0
 [0.3.0]: https://github.com/MartinPdeS/MomentRT-Studio/releases/tag/v0.3.0
 [0.2.1]: https://github.com/MartinPdeS/MomentRT-Studio/releases/tag/v0.2.1
 [0.2.0]: https://github.com/MartinPdeS/MomentRT-Studio/releases/tag/v0.2.0
