@@ -342,3 +342,47 @@ def test_skin_layer_reference() -> None:
     np.testing.assert_allclose(reference["grid"]["values"], expected["grid"]["values"], rtol=1e-10)
     with pytest.raises(ValueError, match="layered sample"):
         momentrt_studio.studio.evaluate(project=uniform, action="solve", reference="layers")
+
+
+@pytest.mark.parametrize("numerical_aperture", [0.22, 0.44, 1.4])
+def test_fiber_power(*, numerical_aperture: float) -> None:
+    """Compare coupling and collection with full-hemisphere disk power.
+
+    Parameters
+    ----------
+    numerical_aperture : float
+        Dimensionless aperture of the receiving fiber.
+    """
+    contact = dict(radius=0.8, y=0, couplingIndex=1.4)
+    model = dict(
+        PROJECT,
+        sources=[dict(contact, x=-1, power=2, na=0.22, efficiency=0.4)],
+        detectors=[dict(contact, x=1, na=numerical_aperture)],
+    )
+    disk = momentrt_studio.studio.evaluate(project=PROJECT, action="measure")
+    fiber = momentrt_studio.studio.evaluate(project=model, action="measure")
+    assert fiber["energy"]["incoming_power"] == pytest.approx(800)
+    assert fiber["readings"]["D1"] == pytest.approx(disk["readings"]["D1"] * 0.8 * (numerical_aperture / 1.4) ** 2)
+
+
+def test_fiber_adjoint() -> None:
+    """Check adjoint scaling and cancellation in normalized absorption sensitivity."""
+    project = dict(PROJECT, detectors=[dict(x=1, y=0, radius=0.8, na=0.7, couplingIndex=1.4)])
+    disk = momentrt_studio.studio.evaluate(project=PROJECT, action="sensitivity")
+    fiber = momentrt_studio.studio.evaluate(project=project, action="sensitivity")
+    np.testing.assert_allclose(fiber["adjoint"]["values"], np.array(disk["adjoint"]["values"]) / 4, atol=1e-14)
+    np.testing.assert_allclose(fiber["banana"]["values"], disk["banana"]["values"], atol=1e-14)
+
+
+@pytest.mark.parametrize("invalid", [{"na": 1.5}, {"na": 0}, {"efficiency": 0}, {"efficiency": 1.01}, {"couplingIndex": -1}])
+def test_invalid_launch(*, invalid: dict[str, float]) -> None:
+    """Reject invalid dimensionless launch settings before meshing.
+
+    Parameters
+    ----------
+    invalid : dict
+        Invalid source field and its value.
+    """
+    source = dict(x=-1, y=0, radius=0.8, power=1, na=0.22, couplingIndex=1.4, efficiency=0.8)
+    with pytest.raises(ValueError, match="Source 1"):
+        momentrt_studio.studio.evaluate(project=dict(PROJECT, sources=[source | invalid]), action="validate")

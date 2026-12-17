@@ -82,6 +82,30 @@ try:
         page.locator("#contrastSummary button").first.click()
         assert page.input_value('[aria-label="Section plane"]') == "2"
         assert not errors, errors
+        page.click("#back")
+        page.locator("#filters").get_by_text("Fibers", exact=True).click()
+        page.locator(".model").filter(has_text="Collection NA").click()
+        page.locator("#sections").get_by_text("Detectors", exact=True).click()
+        assert page.input_value("#contactType") == "fiber"
+        assert page.input_value("[data-setting=coreDiameter] input") == "1.3"
+        page.select_option("#contactType", "disk")
+        assert page.input_value("[data-setting=radius] input") == "0.65"
+        page.click("#undo")
+        assert page.input_value("#contactType") == "fiber"
+        page.click("#python")
+        page.wait_for_selector("#reportDialog[open]")
+        assert "def build_contacts(" in page.inner_text("#reportBody")
+        page.click("#closeReport")
+        page.locator("#sections").get_by_text("Studies", exact=True).click()
+        page.select_option("#parameter", "detectorNA")
+        page.fill("#series", "0.22, 0.44")
+        page.click("#startStudy")
+        page.wait_for_selector("#progress:has-text('1 transport solve')", timeout=95000)
+        readings = page.evaluate("current.study.rows.map(row => row.power)")
+        assert len(readings) == 2
+        assert abs(readings[1]["D1"] / readings[0]["D1"] - 4) < 1e-10
+        assert readings[1]["D2"] == readings[0]["D2"]
+        assert not errors, errors
         browser.close()
 finally:
     server.terminate()

@@ -22,6 +22,11 @@ def test_local_routes() -> None:
                 assert response.headers.get_content_type() == mime
                 assert response.read()
 
+            connection.request("GET", "/contacts.py")
+            response = connection.getresponse()
+            assert response.status == 200
+            assert response.read().startswith(b"def build_contacts(")
+
             headers = {"Content-Type": "application/json", "Origin": "https://example.org"}
             connection.request("POST", "/evaluate", body=b"{}", headers=headers)
             response = connection.getresponse()

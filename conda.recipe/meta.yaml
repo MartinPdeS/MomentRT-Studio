@@ -20,7 +20,7 @@ requirements:
     - wheel
   run:
     - python >=3.12
-    - momentrt >=0.17.0,<0.18
+    - momentrt >=0.18.0,<0.19
     - numpy >=2.0
     - plotly >=6,<8
 

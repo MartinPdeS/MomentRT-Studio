@@ -8,6 +8,7 @@ import math
 import time
 import numpy as np
 import MomentRT
+from momentrt_studio.contacts import build_contacts
 from MomentRT.models.skin import ShimojoThreeLayer850nm
 
 
@@ -170,33 +171,15 @@ def evaluate(
     if not sources or not apertures:
         raise ValueError("Add at least one source and one detector.")
 
-    disks = [
-        MomentRT.SurfaceSource.on_face(
-            sample=sample,
-            face="z_min",
-            coordinates={"x": item["x"] * units.mm, "y": item["y"] * units.mm},
-            radius=item["radius"] * units.mm,
-            wavelength=project["wavelength"] * units.nm,
-            optical_power=item["power"] * units.mW,
-            name=f"Source {index}",
-        )
-        for index, item in enumerate(sources, start=1)
-    ]
+    disks, detectors = build_contacts(
+        project={**project, "sources": sources, "detectors": apertures},
+        sample=sample,
+    )
     source = disks[0] if len(disks) == 1 else MomentRT.SurfaceSourceGroup(sources=disks)
     if active_source is not None:
         if action != "measure" or type(active_source) is not int or not 0 <= active_source < len(disks):
             raise ValueError("Select an existing source for measurement.")
         source = disks[active_source]
-    detectors = {
-        f"D{index}": MomentRT.SurfaceDetector.full_hemisphere_on_face(
-            sample=sample,
-            face="z_min",
-            coordinates={"x": item["x"] * units.mm, "y": item["y"] * units.mm},
-            radius=item["radius"] * units.mm,
-            name=f"Detector {index}",
-        )
-        for index, item in enumerate(apertures, start=1)
-    }
     if progress:
         progress("Meshing")
     mesh: MomentRT.TetrahedralMesh | MomentRT.CartesianMesh

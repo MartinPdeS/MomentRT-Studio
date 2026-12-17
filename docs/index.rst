@@ -38,9 +38,9 @@ Choose an object in the list. Its colored dot toggles visibility and
 its menu offers renaming, duplication, copying and deletion. Select a disk or inclusion and drag
 it in the x-y plane. Set the center depth of an inclusion in its inspector. The
 top face is z = 0 and positive z points into the sample. All sources
-share one wavelength. Each disk supplies its own incoming diffuse power.
-Each detector integrates a full outward hemisphere with the Lambertian
-model. Overlapping apertures may count the same escaping power.
+share one wavelength. Disk sources specify incoming diffuse power.
+Disk detectors accept the full outward hemisphere. Overlapping
+apertures may count the same escaping power.
 
 The system view shows construction geometry. Later inclusions take precedence where objects overlap.
 Visibility switches affect the drawing only. Drag empty space to orbit,
@@ -51,6 +51,37 @@ to resize the inspector. Use the arrow on that edge to hide or show it. Undo and
 The browser can restore unsaved settings on the next visit. Version 1
 projects open with contacts at y = 0. Versions 1 and 2 retain their
 Cartesian mesh. New saves use version 3.
+
+Optical fibers
+~~~~~~~~~~~~~~
+
+In **Sources** or **Detectors**, switch **Contact** from **Disk** to
+**Optical fiber**. The disk radius becomes half the core diameter.
+Enter a numerical aperture (NA) and the refractive index immediately
+outside the core. The index initially follows the sample and can be
+edited independently. The half-angle is arcsin(NA / coupling index).
+The normal cone guides in the sample show the angular extent near
+each core. They are schematic and stop at the sample walls.
+
+* For launch, enter power before coupling and a coupling percentage.
+  A 1 mW source at 80% injects 0.8 mW regardless of NA. **P1** uses only
+  that incoming current. **SP3** and **P3** project uniform radiance
+  inside the launch cone onto their boundary moments. This feature
+  requires a MomentRT build supporting source NA. It does not resolve
+  individual modes, specular reflection or Fresnel transmission.
+* For collection, the Lambertian fraction is (NA / coupling index)² of
+  the escaping power through the core. The detector table reports the
+  collected share of **total injected** power. Use **Collection NA** to
+  compare co-located receivers. Doubling NA from 0.22 to 0.44 quadruples
+  collected power. These are alternative measurements, so do not sum them.
+* Under **Studies**, vary launch NA, collection NA or coupling for a
+  fiber. Collection sweeps reuse a hemispherical solution for each fixed
+  configuration. **Launch cone** uses SP3 to vary the incident distribution.
+  Compare individual emitters in **Six around one** using **Matrix**.
+* **Single-fiber reflectance** overlaps a source and receiver in a strongly
+  scattering sample. Near-source power is particularly sensitive to the
+  transport model and mesh. Check convergence and compare with independent
+  transport data before interpreting it. Negative readings are reported.
 
 Exploring inclusions
 ~~~~~~~~~~~~~~~~~~~~

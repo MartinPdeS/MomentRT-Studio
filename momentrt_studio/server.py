@@ -3,6 +3,7 @@
 from __future__ import annotations
 import argparse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import inspect
 import json
 import multiprocessing
 from typing import Any
@@ -11,6 +12,7 @@ from threading import Lock
 import webbrowser
 from plotly.utils import PlotlyJSONEncoder
 from plotly.offline import get_plotlyjs
+import momentrt_studio.contacts
 import momentrt_studio.studio
 import momentrt_studio.worker
 
@@ -25,6 +27,8 @@ class StudioHandler(BaseHTTPRequestHandler):
         "/radiance.svg": ("image/svg+xml", "radiance.svg"),
         "/studio.css": ("text/css", "studio.css"),
         "/studio.js": ("text/javascript", "studio.js"),
+        "/studies.js": ("text/javascript", "studies.js"),
+        "/fibers.js": ("text/javascript", "fibers.js"),
         "/analysis.js": ("text/javascript", "analysis.js"),
         "/viewport.js": ("text/javascript", "viewport.js"),
     }
@@ -51,7 +55,10 @@ class StudioHandler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         """Serve the editor and local Plotly runtime."""
-        if self.path == "/plotly.js":
+        if self.path == "/contacts.py":
+            # The standalone export embeds the same constructors as the solver.
+            self.respond(payload=inspect.getsource(momentrt_studio.contacts.build_contacts).encode(), mime="text/plain")
+        elif self.path == "/plotly.js":
             self.respond(payload=get_plotlyjs().encode(), mime="text/javascript")
         elif self.path in self.assets:
             mime, filename = self.assets[self.path]

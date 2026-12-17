@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Add fiber launch and collection settings, cone guides and four fiber examples. Studio now requires MomentRT 0.18.x.
+- Sweep launch NA, collection NA and coupling efficiency. Reuse the transport solution when only detector acceptance changes.
+- Add Extra Fine mesh presets and direct section sampling up to 481 points per axis. Raise the P3 mesh limit to 3,500 nodes.
+- Share contact construction with standalone Python exports and separate the study and fiber controls into dedicated modules.
+
 ## [0.2.1] - 2026-12-17
 
 - Sample Section plots directly from the tetrahedral solution so mesh refinement reveals finer detail in fluence, adjoint, absorption sensitivity and material effects.

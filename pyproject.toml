@@ -12,7 +12,7 @@ license = "MIT"
 license-files = ["LICENSE"]
 authors = [{name = "Martin Poinsinet de Sivry-Houle", email = "martin.poinsinet.de.sivry@gmail.com"}]
 dependencies = [
-  "MomentRT>=0.17.0,<0.18",
+  "MomentRT>=0.18.0,<0.19",
   "numpy>=2.0",
   "plotly>=6,<8",
 ]

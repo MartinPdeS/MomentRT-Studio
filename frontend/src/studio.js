@@ -358,6 +358,7 @@ const examples = [
       spheres: [{ x: 0.3, y: 1, z: 0.8, sizeX: 1.7, sizeY: 1.25, sizeZ: 1, absorption: 0.5, scattering: 1 }],
     },
   ],
+  ...fiberExamples,
 ];
 function gallery(category) {
   $("filters").replaceChildren();
@@ -375,6 +376,7 @@ function gallery(category) {
       Inclusions: "#b492ff",
       Sensitivity: "#ff9654",
       Arrays: "#45c6b8",
+      Fibers: "#47c2ff",
       Skin: "#e487bc",
       "Higher moments": "#9d89ff",
     }[group];
@@ -449,12 +451,12 @@ const groups = {
   Source: [
     "sun",
     [],
-    "Diffuse disk on the top face (z = 0). Power is already coupled into the sample. Changing wavelength keeps custom optical coefficients fixed.",
+    "Use a disk or a fiber on the top face. All sources share one wavelength.",
   ],
   Detector: [
     "disk",
     [],
-    "Circular aperture on the top face (z = 0). Full outward hemisphere with Lambertian collection.",
+    "Choose a full hemisphere disk or a fiber with a finite acceptance cone.",
   ],
   Mesh: [
     "grid",
@@ -483,6 +485,9 @@ const labels = {
   layerScattering: "Layer μs′ (mm⁻¹)",
   wavelength: "Wavelength (nm)",
   power: "Power (mW)",
+  na: "Numerical aperture",
+  couplingIndex: "Coupling index",
+  efficiency: "Coupling (%)",
   meshType: "Mesh type",
   step: "Global size (mm)",
   refine: "Refine near",
@@ -575,6 +580,8 @@ const keys = {
 };
 // Keep the ordered "spheres" array for compatibility with saved projects.
 function objectKeys(type, item) {
+  if (type !== "spheres" && Object.hasOwn(item, "na"))
+    return [...keys[type], "na", "couplingIndex", ...(type === "sources" ? ["efficiency"] : [])];
   return type === "spheres" && Object.hasOwn(item, "sizeX")
     ? ["x", "y", "z", "sizeX", "sizeY", "sizeZ", "absorption", "scattering"]
     : keys[type];
@@ -1023,6 +1030,9 @@ function render() {
     if (objectClipboard) button(objects, "Paste", pasteObject).disabled = busy;
   }
   const skin = model.sample === "Skin";
+  const contact = type === "sources" || type === "detectors";
+  const fiber = contact && Object.hasOwn(target, "na");
+  if (contact) contactPicker(fields, target, type, current);
   const names = type ? [...(type === "sources" ? ["wavelength"] : []), ...objectKeys(type, target)] : groups[group][1];
   let sampleLibrary;
   const optical = inclusion ? document.createElement("section") : null;
@@ -1181,7 +1191,17 @@ function render() {
       input.type = "number";
       input.step = "any";
     }
-    input.value = property[key];
+    const scale = fiber && key === "radius" ? 2 : key === "efficiency" ? 100 : 1;
+    if (fiber && key === "radius") {
+      label.textContent = "Core diameter (mm)";
+      label.dataset.setting = "coreDiameter";
+    }
+    if (fiber && key === "power") {
+      label.textContent = "Launched power (mW)";
+      label.dataset.setting = "launchedPower";
+    }
+    const displayed = scale === 1 ? property[key] : +(scale * property[key]).toPrecision(12);
+    input.value = displayed;
     if (key === "name") input.maxLength = 80;
     input.onkeydown = (event) => {
       if (event.key === "Enter") input.blur();
@@ -1189,12 +1209,19 @@ function render() {
     input.disabled = busy || (skin && key === "wavelength") || (key === "reflectance" && model.solver !== "P1");
     input.onchange = () => {
       if (!input.value.trim() || !input.validity.valid) {
-        input.value = property[key];
+        input.value = displayed;
         notify("Enter a valid value");
         return;
       }
+      const value = input.type === "number" ? input.valueAsNumber / scale : input.value.trim();
+      const error = fiber && fiberSettingError(key, value, target);
+      if (error) {
+        input.value = displayed;
+        notify(error);
+        return;
+      }
       remember();
-      property[key] = input.type === "number" ? input.valueAsNumber : input.value.trim();
+      property[key] = value;
       if (model.sample === "Skin") model.wavelength = 850;
       if (model.solver !== "P1") model.reflectance = 0;
       if (key === "name") {
@@ -1265,6 +1292,7 @@ function render() {
       }
     }
     if (!inclusion) coordinates.insertAdjacentHTML("beforebegin", "<h5>Position (mm)</h5>");
+    if (fiber) fiberSummary(fields, target, type, model.solver);
     geometryTools(fields, type, idx);
   }
   if (group === "Results" && result) {
@@ -2082,7 +2110,8 @@ function importText(text) {
                 (item.color !== undefined && !/^#[0-9a-f]{6}$/i.test(item.color)) ||
                 (item.opacity !== undefined &&
                   !(Number.isFinite(item.opacity) && item.opacity >= 0 && item.opacity <= 1)) ||
-                objectKeys(key, item).some((k) => !Number.isFinite(item[k])),
+                objectKeys(key, item).some((k) => !Number.isFinite(item[k]) ||
+                  ("na" in item && fiberSettingError(k, item[k], item))),
             )
           );
         return (
@@ -2155,484 +2184,6 @@ grip.onpointermove = (e) => {
   const width = Math.min(innerWidth * 0.4, Math.max(260, e.clientX));
   $("workspace").style.setProperty("--inspector-width", width + "px");
 };
-const inclusionParameters = {
-  sphereSizeX: "sizeX",
-  sphereSizeY: "sizeY",
-  sphereSizeZ: "sizeZ",
-  sphereRadius: "radius",
-  sphereDepth: "z",
-  sphereAbsorption: "absorption",
-  sphereScattering: "scattering",
-};
-const studyDefaults = {
-  solver: "P1, SP3, P3",
-  step: "0.75, 0.6, 0.5",
-  distance: "1.6, 2, 2.4",
-  power: "0.5, 1, 2",
-  baseAbsorption: "0.01, 0.02, 0.05",
-  baseScattering: "0.5, 1, 2",
-  sphereSizeX: "0.6, 1, 1.4",
-  sphereSizeY: "0.6, 1, 1.4",
-  sphereSizeZ: "0.4, 0.6, 0.8",
-  sphereRadius: "0.3, 0.5, 0.7",
-  sphereDepth: "1, 1.5, 2",
-  sphereAbsorption: "0.05, 0.25, 0.5",
-  sphereScattering: "0.5, 1, 2",
-  detectorRadius: "0.3, 0.5, 0.7",
-  sourceRadius: "0.3, 0.5, 0.7",
-};
-function sweepAxis(key, text, spacing) {
-  const parts = text.split(",").map((s) => s.trim());
-  if (
-    parts.length > 12 ||
-    parts.some((s) => !s || (key === "solver" ? !choices.solver.includes(s) : !Number.isFinite(+s) || +s < 0))
-  )
-    throw Error("Enter 1–12 values for each axis. Solver options are P1, SP3 and P3.");
-  if (key === "solver") return parts;
-  if (spacing === "List") return parts.map(Number);
-  const [start, end, count] = parts.map(Number);
-  if (
-    parts.length !== 3 ||
-    !Number.isInteger(count) ||
-    count < 2 ||
-    count > 12 ||
-    start === end ||
-    (spacing === "Log" && Math.min(start, end) <= 0)
-  )
-    throw Error("Enter distinct endpoints and a count of 2–12. Log endpoints must be positive.");
-  return Array.from(
-    { length: count },
-    (_, i) =>
-      +(
-        spacing === "Log" ? start * (end / start) ** (i / (count - 1)) : start + ((end - start) * i) / (count - 1)
-      ).toPrecision(10),
-  );
-}
-function studyModel(model, study, row) {
-  const copy = structuredClone(model);
-  for (const [key, value] of [
-    [study.key, row.value],
-    [study.secondKey, row.second],
-  ]) {
-    if (!key) continue;
-    if (key === "distance") {
-      copy.detectors[0].x = copy.sources[0].x + Number(value);
-      copy.detectors[0].y = copy.sources[0].y;
-    } else if (key === "power") copy.sources[study.sources ?? 0].power = Number(value);
-    else if (key.startsWith("sphere")) {
-      if (!copy.spheres.length) throw Error("Add an inclusion first.");
-      const target = copy.spheres[study.spheres ?? 0];
-      const field = inclusionParameters[key];
-      if (!target || !Object.hasOwn(target, field))
-        throw Error("Choose a study parameter that matches the inclusion shape.");
-      target[field] = Number(value);
-    } else if (key === "detectorRadius" || key === "sourceRadius") {
-      const type = key === "detectorRadius" ? "detectors" : "sources";
-      copy[type][study[type] ?? 0].radius = Number(value);
-    } else if (Object.hasOwn(studyDefaults, key)) copy[key] = key === "solver" ? value : Number(value);
-  }
-  return copy;
-}
-function renderStudy() {
-  const study = (current.study ??= {
-    key: "solver",
-    series: studyDefaults.solver,
-    spacing: "List",
-    secondKey: "",
-    seriesB: "",
-    spacingB: "List",
-    metric: "coupling",
-    mapDetector: "D1",
-    rows: [],
-  });
-  const { key, secondKey, rows, metric, running } = study;
-  $("studyTargets").replaceChildren();
-  for (const [type, parameters] of Object.entries({
-    sources: ["sourceRadius", "power"],
-    detectors: ["detectorRadius"],
-    spheres: Object.keys(inclusionParameters),
-  })) {
-    const list = current.model[type];
-    const compatible = list.map(
-      (item) =>
-        type !== "spheres" ||
-        [key, secondKey].every((k) => !inclusionParameters[k] || Object.hasOwn(item, inclusionParameters[k])),
-    );
-    let index = study[type] ?? 0;
-    if (!compatible[index] && compatible.includes(true)) index = study[type] = compatible.indexOf(true);
-    const prefix = type === "spheres" ? "I" : type[0].toUpperCase();
-    for (const select of [$("parameter"), $("secondKey")])
-      for (const option of select.options)
-        if (parameters.includes(option.value)) {
-          let target = index;
-          if (type === "spheres") {
-            const property = inclusionParameters[option.value];
-            if (!Object.hasOwn(list[index] ?? {}, property))
-              target = list.findIndex((item) => Object.hasOwn(item, property));
-            option.hidden = option.disabled =
-              target < 0 ||
-              (select.id === "secondKey" &&
-                !list.some(
-                  (item) =>
-                    Object.hasOwn(item, property) &&
-                    (!inclusionParameters[key] || Object.hasOwn(item, inclusionParameters[key])),
-                ));
-          }
-          option.textContent = option.textContent.replace(/^[ISD]\d+ /, prefix + (Math.max(0, target) + 1) + " ");
-        }
-    if (list.length < 2 || !parameters.some((k) => k === key || k === secondKey)) continue;
-    const label = document.createElement("label"),
-      picker = document.createElement("select");
-    label.textContent = types[type];
-    list.forEach((item, i) => picker.add(new Option(prefix + (i + 1) + (item.label ? " · " + item.label : ""), i)));
-    for (const [i, option] of [...picker.options].entries()) option.disabled = !compatible[i];
-    picker.value = index;
-    picker.disabled = !!running;
-    picker.onchange = () => {
-      study[type] = +picker.value;
-      study.rows = [];
-      study.status = "";
-      renderStudy();
-    };
-    label.append(picker);
-    $("studyTargets").append(label);
-  }
-  const detectors = current.model.detectors.map((_, i) => "D" + (i + 1));
-  $("mapDetector").replaceChildren(...detectors.map((name) => new Option(name, name)));
-  $("parameter").value = key;
-  $("secondKey").value = secondKey;
-  for (const id of ["series", "spacing", "seriesB", "spacingB", "mapDetector", "metric"]) $(id).value = study[id];
-  for (const option of $("secondKey").options) option.disabled = option.hidden || option.value === key;
-  $("axisB").hidden = !secondKey;
-  $("spacing").parentElement.hidden = key === "solver";
-  $("spacingB").parentElement.hidden = secondKey === "solver";
-  $("seriesLabel").textContent = study.spacing === "List" ? "Values" : "From, to, n";
-  $("labelB").textContent = study.spacingB === "List" ? "Values" : "From, to, n";
-  for (const id of ["secondKey", "parameter", "series", "seriesB", "spacing", "spacingB", "startStudy"])
-    $(id).disabled = !!running || !!current.busy;
-  $("pauseStudy").disabled = $("stopStudy").disabled = !running || !!study.stop;
-  $("pauseStudy").textContent = study.paused ? "Resume" : "Pause";
-  $("studyCSV").disabled = !rows.length;
-  $("playStudy").hidden = running || rows.length < 2;
-  $("studySVG").hidden = $("studyPNG").hidden = !rows.length;
-  $("saveSweep").disabled = !!running;
-  $("progress").textContent =
-    study.status || "Select a parameter to sweep. Add a second axis for a detector response map.";
-  $("runs").replaceChildren();
-  $("chart").hidden = !rows.length;
-  if (!rows.length) {
-    return;
-  }
-  const label = $("parameter").selectedOptions[0].textContent;
-  const labelB = $("secondKey").selectedOptions[0].textContent;
-  const axisTitles = secondKey ? [label, labelB] : [label];
-  const table = document.createElement("table");
-  const head = table.createTHead().insertRow();
-  const meshSweep = key === "step" && !secondKey;
-  const columns = meshSweep ? detectors.flatMap((name) => [name, "Δ " + name + " (%)"]) : detectors;
-  if (meshSweep) {
-    const note = document.createElement("p");
-    note.textContent =
-      "Δ compares each power with the preceding row. Use decreasing mesh sizes and check the contact spacing.";
-    $("runs").append(note);
-  }
-  for (const name of [...axisTitles, ...columns, "Diagnostics", ""]) {
-    const th = document.createElement("th");
-    th.textContent = name;
-    head.append(th);
-  }
-  const body = table.createTBody();
-  for (const [index, row] of rows.entries()) {
-    const tr = body.insertRow();
-    tr.insertCell().textContent = row.value;
-    if (secondKey) tr.insertCell().textContent = row.second;
-    for (const name of detectors) {
-      const value = row[metric][name];
-      tr.insertCell().textContent = value == null ? "—" : +value.toPrecision(5) + (metric === "power" ? " µW" : "%");
-      if (meshSweep) {
-        const previous = rows[index - 1]?.power[name];
-        const change = tr.insertCell();
-        change.textContent =
-          previous && row.power[name] != null
-            ? +((100 * (row.power[name] - previous)) / previous).toPrecision(4) + "%"
-            : "—";
-      }
-    }
-    const details = document.createElement("details"),
-      summary = document.createElement("summary"),
-      pre = document.createElement("pre");
-    summary.textContent = !row.valid ? "Unresolved" : row.report.includes("Warning:") ? "Warnings" : "Report";
-    pre.textContent = row.report;
-    details.append(summary, pre);
-    tr.insertCell().append(details);
-    const inspect = button(tr.insertCell(), "View 3D", () => {
-      const model = studyModel(current.model, study, row);
-      model.name += " · " + [row.value, row.second].filter((v) => v != null).join(" / ");
-      model.view = "volume";
-      openProject(model);
-      compute("solve");
-    });
-    inspect.disabled = !row.valid;
-  }
-  $("runs").append(table);
-  const ink = getComputedStyle(document.documentElement);
-  const traces = secondKey
-    ? [
-        {
-          type: "heatmap",
-          x: study.x,
-          y: study.y,
-          z: study.y.map((b) =>
-            study.x.map((a) => rows.find((r) => r.value === a && r.second === b)?.[metric][study.mapDetector] ?? null),
-          ),
-          colorscale: "Viridis",
-          hoverongaps: false,
-          colorbar: { title: { text: metric === "power" ? "µW" : "%" } },
-        },
-      ]
-    : detectors.map((name) => ({
-        name,
-        x: rows.map((r) => r.value),
-        y: rows.map((r) => r[metric][name] ?? null),
-        type: key === "solver" ? "bar" : "scatter",
-        mode: "lines+markers",
-        marker: { size: 8 },
-      }));
-  Plotly.react(
-    "chart",
-    traces,
-    {
-      paper_bgcolor: "transparent",
-      plot_bgcolor: "transparent",
-      font: { color: ink.getPropertyValue("--ink") },
-      margin: { t: 28, b: 52, l: 74, r: 18 },
-      legend: { orientation: "h", y: 1.04 },
-      xaxis: {
-        title: { text: label },
-        tickmode: secondKey ? "array" : "auto",
-        tickvals: study.x,
-        ticktext: study.x.map(String),
-        type: study.spacing === "Log" ? "log" : key === "solver" ? "category" : "linear",
-        gridcolor: ink.getPropertyValue("--line"),
-      },
-      yaxis: {
-        title: { text: secondKey ? labelB : $("metric").selectedOptions[0].textContent },
-        tickmode: secondKey ? "array" : "auto",
-        tickvals: secondKey ? study.y : undefined,
-        ticktext: secondKey ? study.y.map(String) : undefined,
-        type: study.spacingB === "Log" && secondKey ? "log" : secondKey === "solver" ? "category" : "linear",
-        gridcolor: ink.getPropertyValue("--line"),
-      },
-    },
-    { responsive: true, displayModeBar: false },
-  );
-  const chart = $("chart");
-  chart.removeAllListeners?.("plotly_click");
-  chart.on("plotly_click", (e) => {
-    const point = e.points[0];
-    const index = secondKey
-      ? rows.findIndex((r) => String(r.value) === String(point.x) && String(r.second) === String(point.y))
-      : point.pointNumber;
-    if (index >= 0) highlightRun(index);
-  });
-  $("studyCSV").onclick = () =>
-    download(
-      "study.csv",
-      [
-        [...axisTitles, ...detectors.flatMap((name) => [name + "_uW", name + "_coupling_percent"])].join(","),
-        ...rows.map((row) =>
-          [
-            row.value,
-            ...(secondKey ? [row.second] : []),
-            ...detectors.flatMap((name) => [row.power[name], row.coupling[name]]),
-          ].join(","),
-        ),
-      ].join("\n"),
-      "text/csv",
-    );
-}
-new ResizeObserver(() => {
-  if ($("chart").data && $("chart").clientWidth) Plotly.Plots.resize($("chart"));
-}).observe($("chart"));
-for (const [key, title] of Object.entries({
-  baseScattering: "Background μs′ (mm⁻¹)",
-  sphereSizeX: "I1 box size X (mm)",
-  sphereSizeY: "I1 box size Y (mm)",
-  sphereSizeZ: "I1 box size Z (mm)",
-  sphereRadius: "I1 radius (mm)",
-  sphereDepth: "I1 depth (mm)",
-  sphereAbsorption: "I1 μa (mm⁻¹)",
-  sphereScattering: "I1 μs′ (mm⁻¹)",
-  detectorRadius: "D1 radius (mm)",
-  sourceRadius: "S1 radius (mm)",
-}))
-  $("parameter").add(new Option(title, key));
-for (const option of $("parameter").options) $("secondKey").append(option.cloneNode(true));
-for (const id of ["parameter", "secondKey", "series", "seriesB", "spacing", "spacingB", "metric", "mapDetector"]) {
-  $(id).oninput = () => {
-    const study = current.study;
-    const key = id === "parameter" ? "key" : id;
-    study[key] = $(id).value;
-    if (!["metric", "mapDetector"].includes(id)) {
-      study.rows = [];
-      study.status = "";
-      if (id === "parameter" || id === "secondKey") {
-        if (
-          study.secondKey === study.key ||
-          (inclusionParameters[study.key] &&
-            inclusionParameters[study.secondKey] &&
-            !current.model.spheres.some(
-              (item) =>
-                Object.hasOwn(item, inclusionParameters[study.key]) &&
-                Object.hasOwn(item, inclusionParameters[study.secondKey]),
-            ))
-        )
-          study.secondKey = "";
-        const suffix = id === "parameter" ? "" : "B";
-        study["spacing" + suffix] = "List";
-        study["series" + suffix] = studyDefaults[study[key]] ?? "";
-      }
-      if (id.startsWith("spacing")) {
-        const suffix = id === "spacing" ? "" : "B";
-        const values = studyDefaults[suffix ? study.secondKey : study.key].split(", ");
-        study["series" + suffix] = study[id] === "List" ? values.join(", ") : [values[0], values.at(-1), 5].join(", ");
-      }
-    }
-    renderStudy();
-  };
-}
-$("pauseStudy").onclick = () => {
-  const s = current.study;
-  s.paused = !s.paused;
-  if (!s.paused) s.resume?.();
-  renderStudy();
-};
-$("stopStudy").onclick = () => {
-  const s = current.study;
-  s.stop = true;
-  s.paused = false;
-  s.resume?.();
-  renderStudy();
-};
-$("saveSweep").onclick = () => {
-  const { resume, ...study } = current.study;
-  download("study.json", JSON.stringify({ momentrt: 3, model: current.model, study }), "application/json");
-};
-$("loadSweep").onclick = () => $("sweepFile").click();
-$("sweepFile").onchange = async () => {
-  const file = $("sweepFile").files[0];
-  $("sweepFile").value = "";
-  if (!file) return;
-  try {
-    if (file.size > 8000000) throw Error();
-    const { study: s, model } = JSON.parse(await file.text());
-    for (const type of Object.keys(types))
-      if (s[type] != null && (!Number.isInteger(s[type]) || s[type] < 0 || s[type] >= model[type].length))
-        throw Error();
-    if (
-      !Object.hasOwn(studyDefaults, s.key) ||
-      (s.secondKey && (!Object.hasOwn(studyDefaults, s.secondKey) || s.secondKey === s.key)) ||
-      !["power", "coupling"].includes(s.metric) ||
-      !Array.isArray(s.rows) ||
-      s.rows.length > 144
-    )
-      throw Error();
-    for (const spacing of [s.spacing, s.spacingB]) if (!["Linear", "Log", "List"].includes(spacing)) throw Error();
-    const x = sweepAxis(s.key, s.series, s.spacing),
-      y = s.secondKey ? sweepAxis(s.secondKey, s.seriesB, s.spacingB) : [null];
-    for (const row of s.rows) {
-      if (!x.includes(row.value) || !y.includes(row.second) || typeof row.report !== "string") throw Error();
-      for (const group of [row.power, row.coupling])
-        if (!group || Object.values(group).some((v) => !Number.isFinite(v))) throw Error();
-    }
-    const previous = current;
-    importText(JSON.stringify({ model, momentrt: 3 }));
-    if (previous === current) throw Error();
-    current.study = {
-      ...s,
-      x,
-      y,
-      running: false,
-      paused: false,
-      stop: false,
-      status: "Loaded " + s.rows.length + " runs · View 3D recomputes a selected configuration.",
-    };
-    select("Studies");
-  } catch {
-    notify("Choose a valid Studio study JSON file.");
-  }
-};
-$("startStudy").onclick = async () => {
-  const tab = current,
-    s = tab.study,
-    baseModel = structuredClone(tab.model);
-  try {
-    s.x = sweepAxis(s.key, s.series, s.spacing);
-    s.y = s.secondKey ? sweepAxis(s.secondKey, s.seriesB, s.spacingB) : [null];
-    if (s.secondKey)
-      for (const axis of [s.x, s.y])
-        if (
-          new Set(axis).size !== axis.length ||
-          (typeof axis[0] === "number" && axis.some((v, i) => i && (v - axis[i - 1]) * (axis.at(-1) - axis[0]) <= 0))
-        )
-          throw Error("Use distinct, ordered values for a response map.");
-    if ([s.key, s.secondKey].some((k) => k?.startsWith("sphere")) && !baseModel.spheres.length)
-      throw Error("Add an inclusion first.");
-    if ([s.key, s.secondKey].some((k) => k?.startsWith("base")) && baseModel.sample === "Skin")
-      throw Error("Choose a custom sample to vary background coefficients.");
-  } catch (error) {
-    $("progress").textContent = error.message;
-    return;
-  }
-  Object.assign(s, { running: true, paused: false, stop: false, rows: [] });
-  const total = s.x.length * s.y.length;
-  let elapsed = 0;
-  try {
-    for (const second of s.y)
-      for (const value of s.x) {
-        if (s.paused && !s.stop) {
-          s.status = "Paused after " + s.rows.length + " runs";
-          if (current === tab && tab.group === "Studies") renderStudy();
-          await new Promise((resolve) => (s.resume = resolve));
-        }
-        if (s.stop || tab.study !== s || !tabs.includes(tab)) return;
-        const model = studyModel(baseModel, s, { value, second });
-        s.status =
-          "Solving " +
-          (s.rows.length + 1) +
-          " of " +
-          total +
-          (s.rows.length
-            ? " · About " + Math.ceil((elapsed / 1000 / s.rows.length) * (total - s.rows.length)) + " s remaining"
-            : "");
-        if (current === tab && tab.group === "Studies") renderStudy();
-        const start = performance.now();
-        let result;
-        try {
-          result = await evaluate({ model }, "measure");
-        } catch (error) {
-          result = { report: error.message };
-        }
-        elapsed += performance.now() - start;
-        const power = result.readings ?? {},
-          coupling = {};
-        if (result.energy?.incoming_power > 0)
-          for (const [name, reading] of Object.entries(power))
-            coupling[name] = (100 * reading) / result.energy.incoming_power;
-        s.rows.push({ value, second, power, coupling, valid: !!result.valid, report: result.report });
-      }
-  } finally {
-    s.status =
-      (s.stop ? "Stopped · " : "") +
-      s.rows.length +
-      " of " +
-      total +
-      " runs · Check sampling warnings. View 3D recomputes a selected run.";
-    s.running = false;
-    s.resume = null;
-    if (current === tab && tab.study === s && tab.group === "Studies") renderStudy();
-  }
-};
 // Resolve controls at event time because switching sections rebuilds the inspector.
 const infoDescriptions = {
   inclusionShape:
@@ -2653,7 +2204,7 @@ const infoDescriptions = {
   check: "Check geometry, contact sampling and solver settings before running the simulation.",
   run: "Solve the active model with all sources on. Results shows fields, detector coupling and diagnostics.",
   Sample: "Set the sample dimensions and optical properties. The top surface is at z = 0.",
-  Sources: "Place illumination disks on the surface and set their radii, powers and shared wavelength.",
+  Sources: "Place disks or fibers and set their powers and shared wavelength.",
   Detectors: "Position collection apertures and set their radii. Run the model to see coupling in Results.",
   Inclusions: "Place spheres and boxes inside the sample. Later inclusions take priority where they overlap.",
   Mesh: "Inspect the elements and adjust their size. Smaller elements resolve finer detail and increase solve time.",
@@ -2707,7 +2258,7 @@ const infoDescriptions = {
   parameter: "Choose the setting to vary. Separation places D1 along +x from S1 at the same y.",
   series: "Enter up to 12 values separated by commas. Use the units shown beside the parameter.",
   metric: "Switch between collected power and its share of total injected power without rerunning the study.",
-  startStudy: "Solve a copy of the project for each value and compare the detector responses.",
+  startStudy: "Compare detector responses. Sweeps of collection NA reuse the field at each fixed configuration.",
   stopStudy: "Finish the current solve, then stop the sweep and keep completed runs.",
   studyCSV: "Download collected power in µW and coupling in percent for every detector and study value.",
   name: "Set the name used in the project tabs and saved copies.",
@@ -2719,6 +2270,12 @@ const infoDescriptions = {
   thickness: "Set how far the upper material extends below the sample surface.",
   wavelength:
     "Set the wavelength shared by all sources. Custom optical coefficients stay fixed. The skin preset uses 850 nm.",
+  contactType: "Use a disk for diffuse illumination or full collection. Choose a fiber to specify its core and angular cone.",
+  coreDiameter: "Active core diameter in mm. Switching contact type preserves the footprint.",
+  launchedPower: "Optical power before coupling. Multiply by the coupling fraction to get injected power.",
+  efficiency: "Percentage of launched power entering the sample. Set it independently of NA.",
+  na: "Numerical aperture equals the coupling index times the sine of the cone half-angle.",
+  couplingIndex: "Refractive index just outside the fiber. Its initial value follows the sample index.",
   power: "Set the optical power delivered into the sample by this source, in milliwatts.",
   meshType: "Choose a fitted tetrahedral mesh or a regular Cartesian grid subdivided into tetrahedra.",
   step: "Set the target element size across the sample. Reduce it to check whether detector readings stabilize.",
@@ -2899,62 +2456,6 @@ document.addEventListener("keydown", (event) => {
     scene.draw();
   }
 });
-function highlightRun(index) {
-  const rows = $("runs").querySelectorAll("tbody tr");
-  rows.forEach((row, i) => row.classList.toggle("picked", i === index));
-  rows[index]?.scrollIntoView({ block: "nearest" });
-  const row = current.study.rows[index];
-  if (!row) return;
-  Plotly.relayout($("chart"), {
-    shapes: current.study.secondKey
-      ? []
-      : [
-          {
-            type: "line",
-            x0: row.value,
-            x1: row.value,
-            y0: 0,
-            y1: 1,
-            yref: "paper",
-            line: { color: "#f5ae45", width: 2 },
-          },
-        ],
-    annotations: [
-      {
-        x: row.value,
-        y: row.second ?? 1,
-        yref: current.study.secondKey ? "y" : "paper",
-        text: "Run " + (index + 1),
-        showarrow: true,
-        ay: 28,
-        ax: 0,
-        bgcolor: "#253247",
-        font: { color: "white" },
-      },
-    ],
-  });
-}
-let playback;
-$("playStudy").onclick = () => {
-  if (playback) {
-    clearInterval(playback);
-    playback = null;
-    $("playStudy").textContent = "Play";
-    return;
-  }
-  const study = current.study,
-    rows = study.rows;
-  let index = 0;
-  $("playStudy").textContent = "Stop";
-  playback = setInterval(() => {
-    if (current?.group !== "Studies" || current.study !== study || rows !== study.rows || index >= rows.length) {
-      $("playStudy").onclick();
-      return;
-    }
-    highlightRun(index++);
-  }, 700);
-};
-for (const format of ["png", "svg"]) $("study" + format.toUpperCase()).onclick = () => exportPlot($("chart"), format);
 function exportPlot(chart, format) {
   Plotly.downloadImage(chart, {
     format,

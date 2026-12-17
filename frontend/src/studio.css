@@ -2715,3 +2715,15 @@ button {
 .light .energySummary > div:nth-child(3) em {
   color: #007268;
 }
+
+.fiberSummary {
+  margin: 14px 0;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.fiberSummary p {
+  margin: 8px 0 0;
+  color: var(--mute);
+  font-size: 12px;
+  line-height: 1.5;
+}

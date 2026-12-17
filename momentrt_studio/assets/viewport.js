@@ -795,6 +795,7 @@ class Workbench {
           return;
         }
         if (radius <= 0) return;
+        if ("na" in shown) drawFiberCone(this, shown, color, geometry?.opacity ?? item.opacity ?? 1);
         const [px, py] = this.project(x, y, z),
           r =
             (radius * this.scale) /

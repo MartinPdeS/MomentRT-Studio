@@ -40,13 +40,24 @@ $("diagnostics").onclick = () => {
   $("downloadCode").hidden = true;
   $("reportDialog").showModal();
 };
-$("python").onclick = () => {
-  const model = current.model;
+$("python").onclick = async () => {
+  const tab = current;
+  const model = structuredClone(tab.model);
+  let constructors;
+  try {
+    const response = await fetch("/contacts.py");
+    if (!response.ok) throw Error();
+    constructors = await response.text();
+  } catch {
+    return notify("Could not load the contact model. Check the Studio server.");
+  }
+  if (tab !== current) return;
   const code = `"""Reproduce this contact experiment with MomentRT."""
 from __future__ import annotations
 import MomentRT
 from MomentRT.models.skin import ShimojoThreeLayer850nm
 
+${constructors}
 # Positions, radii and mesh sizes in mm. Optical coefficients in inverse mm.
 project = ${JSON.stringify(physicalModel(model), null, 4)}
 units = MomentRT.ureg
@@ -86,28 +97,7 @@ for index, inclusion in enumerate(project["spheres"], start=1):
     else:
         sample.add_structures(MomentRT.Sphere(center=center, radius=inclusion["radius"] * units.mm, name=name, material=material))
 
-sources = [
-    MomentRT.SurfaceSource.on_face(
-        sample=sample,
-        face="z_min",
-        coordinates={"x": disk["x"] * units.mm, "y": disk["y"] * units.mm},
-        radius=disk["radius"] * units.mm,
-        wavelength=project["wavelength"] * units.nm,
-        optical_power=disk["power"] * units.mW,
-        name=f"Source {index}",
-    )
-    for index, disk in enumerate(project["sources"], start=1)
-]
-detectors = {
-    f"D{index}": MomentRT.SurfaceDetector.full_hemisphere_on_face(
-        sample=sample,
-        face="z_min",
-        coordinates={"x": disk["x"] * units.mm, "y": disk["y"] * units.mm},
-        radius=disk["radius"] * units.mm,
-        name=f"Detector {index}",
-    )
-    for index, disk in enumerate(project["detectors"], start=1)
-}
+sources, detectors = build_contacts(project=project, sample=sample)
 mesh = MomentRT.${model.meshType === "Cartesian" ? "Cartesian" : "Tetrahedral"}Mesh.from_sample(
     sample=sample,
     resolution=project["step"] * units.mm,
