@@ -1,12 +1,11 @@
 """Construct disk and fiber contacts for Studio and its standalone Python export."""
 
 from __future__ import annotations
+import numpy as np
 import MomentRT
 
 
-def build_contacts(
-    *, project: dict, sample: MomentRT.StructuredMedium
-) -> tuple[list[MomentRT.SurfaceSource], dict[str, MomentRT.SurfaceDetector]]:
+def build_contacts(*, project: dict, sample: MomentRT.StructuredMedium) -> tuple[list[MomentRT.SurfaceSource], dict[str, MomentRT.SurfaceDetector]]:
     """Construct top-face contacts, retaining each fiber's acceptance or launch cone.
 
     Parameters
@@ -44,6 +43,21 @@ def build_contacts(
                     numerical_aperture=item["na"],
                     coupling_index=item["couplingIndex"],
                 )
+                if item.get("coreIndex"):
+                    contact["core_index"] = item["coreIndex"]
+                if item.get("tilt"):
+                    if not 0 <= item["tilt"] < 90:
+                        raise ValueError("Tilt must be between 0 and 90 degrees, excluding 90.")
+                    tilt, azimuth = np.deg2rad([item["tilt"], item.get("azimuth", 0)])
+                    axis = np.array([np.sin(tilt) * np.cos(azimuth), np.sin(tilt) * np.sin(azimuth), np.cos(tilt)])
+                    contact["launch_axis" if emitting else "collection_axis"] = axis if emitting else -axis
+                if emitting:
+                    if item.get("beam") == 1:
+                        contact["gaussian_width"] = item.get("sigma", 5) * units.degree
+                    elif item.get("beam") == 2:
+                        contact["angular_profile"] = tuple(item.get(key, 1) for key in ("centerWeight", "middleWeight", "edgeWeight"))
+                    elif item.get("beam"):
+                        raise ValueError("Unknown fiber emission profile.")
             else:
                 if "couplingIndex" in item or "efficiency" in item:
                     raise ValueError(f"{name} needs a numerical aperture for fiber optics.")
@@ -55,14 +69,7 @@ def build_contacts(
                 if fiber:
                     if not 0 < item.get("efficiency", 0) <= 1:
                         raise ValueError(f"{name} requires a coupling efficiency above 0% and at most 100%.")
-                    if not hasattr(MomentRT.SurfaceSource, "launch_sine_squared"):
-                        if project["solver"] != "P1":
-                            raise ValueError("This solver needs a MomentRT build with fiber launch cones. Upgrade MomentRT or use P1 for coupled power only.")
-                        # Older P1 releases also use only coupled partial current.
-                        del contact["numerical_aperture"], contact["coupling_index"]
-                    source = MomentRT.SurfaceSource.fiber_on_face(
-                        **contact, launched_power=power, coupling_efficiency=item["efficiency"]
-                    )
+                    source = MomentRT.SurfaceSource.fiber_on_face(**contact, launched_power=power, coupling_efficiency=item["efficiency"])
                 else:
                     source = MomentRT.SurfaceSource.on_face(**contact, optical_power=power)
                 sources.append(source)

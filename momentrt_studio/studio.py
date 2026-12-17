@@ -9,6 +9,9 @@ import time
 import numpy as np
 import MomentRT
 from momentrt_studio.contacts import build_contacts
+from momentrt_studio.models import ProjectSettings
+from momentrt_studio.meshing import build_mesh
+from momentrt_studio.visualization import field_payload
 from MomentRT.models.skin import ShimojoThreeLayer850nm
 
 
@@ -19,6 +22,7 @@ def evaluate(
     detector: str = "D1",
     reference: bool | Literal["layers", "inclusions"] = False,
     active_source: int | None = None,
+    apertures: list[float] | None = None,
     progress: Callable[[str], None] | None = None,
 ) -> dict[str, Any]:
     """Build and inspect or solve one finite contact experiment.
@@ -30,7 +34,7 @@ def evaluate(
         lie on the top face at z = 0. Mesh targets, contact distance
         and display spacing are in mm. Legacy projects use Cartesian grids.
     action : str
-        Requested system, mesh, validation, measurement, solve or sensitivity operation.
+        Requested system, mesh, validation, measurement, source matrix, solve or sensitivity operation.
     detector : str
         Detector name for P1 sensitivity, starting at D1.
     reference : bool or {"layers", "inclusions"}
@@ -42,6 +46,8 @@ def evaluate(
     active_source : int or None
         Zero-based emitting disk for an isolated measurement. All contacts
         still participate in refinement. None activates the full source group.
+    apertures : list of float or None
+        Collection NAs for remeasuring the selected fiber on a shared field.
     progress : callable or None
         Receive stage names during interactive runs.
 
@@ -54,55 +60,17 @@ def evaluate(
     """
     units = MomentRT.ureg
     solvers = {"P1": MomentRT.P1, "SP3": MomentRT.SP3, "P3": MomentRT.P3}
-    model = project["solver"]
-    if model not in solvers or action not in (
-        "system",
-        "mesh",
-        "validate",
-        "measure",
-        "solve",
-        "sensitivity",
+    settings = ProjectSettings.parse(project=project, action=action)
+    model = settings.solver
+    width, depth, display_step = settings.width, settings.depth, settings.display_step
+    limit, mesh_type = settings.limit, settings.mesh_type
+    if apertures is not None and (
+        action != "measure"
+        or not isinstance(apertures, list)
+        or not 1 <= len(apertures) <= 256
+        or any(type(value) not in (int, float) or not math.isfinite(value) or value <= 0 for value in apertures)
     ):
-        raise ValueError("Unknown solver or operation.")
-
-    for collection in ("sources", "detectors", "spheres"):
-        objects = project.get(collection, [])
-        if not isinstance(objects, list) or len(objects) > 16:
-            raise ValueError("Studio supports up to 16 objects of each type.")
-        for item in objects:
-            if not isinstance(item, dict) or any(type(value) not in (int, float) or not math.isfinite(value) for value in item.values()):
-                raise ValueError(f"Invalid numerical settings in {collection}.")
-
-    for key, value in project.items():
-        if key in ("sources", "detectors", "spheres"):
-            continue
-        if key not in ("name", "sample", "solver", "view", "meshType", "refine") and (type(value) not in (int, float) or not math.isfinite(value)):
-            raise ValueError(f"Enter a finite number for {key}.")
-
-    width = project["width"]
-    depth = project["depth"]
-    step = project["step"]
-    if not (0.1 <= width <= 100 and 0.1 <= depth <= 100 and 0.01 <= step <= 100):
-        raise ValueError("Use dimensions of 0.1–100 mm and a mesh step of 0.01–100 mm.")
-    nodes = (math.ceil(width / step) + 1) ** 2 * (math.ceil(depth / step) + 1)
-    limit = {"P1": 25000, "SP3": 9000, "P3": 3500}[model]
-    if nodes > limit:
-        raise ValueError(f"Increase the mesh step. Studio limits {model} to {limit:,} grid nodes.")
-
-    mesh_type = project.get("meshType", "Cartesian")
-    if mesh_type not in ("Tetrahedral", "Cartesian"):
-        raise ValueError("Unknown mesh type.")
-    refinement = project.get("refine", "None") if mesh_type == "Tetrahedral" else "None"
-    if refinement not in ("None", "Sources", "Detectors", "Both"):
-        raise ValueError("Unknown contact refinement.")
-    display_step = project.get("displayStep", 0.25)
-    if mesh_type == "Tetrahedral" and action in ("validate", "solve", "sensitivity"):
-        if not 0.01 <= display_step <= 100:
-            raise ValueError("Use display spacing of 0.01–100 mm.")
-        display_shape = (math.ceil(width / display_step) + 1, math.ceil(depth / display_step) + 1)
-        if display_shape[0] ** 2 * display_shape[1] > 100000 or max(display_shape) > 256:
-            raise ValueError("Increase display spacing. Limit the volume to 100,000 samples and 256 per axis.")
-
+        raise ValueError("Provide 1–256 positive collection apertures for a measurement.")
     origin = (-width / 2, -width / 2, 0) * units.mm
     size = (width, width, depth) * units.mm
     if project["sample"] == "Skin":
@@ -167,12 +135,12 @@ def evaluate(
 
     # Version 1 placed one source and one detector on the x axis.
     sources = project["sources"] if "sources" in project else [dict(x=project["sourceX"], y=0, radius=project["sourceRadius"], power=project["power"])]
-    apertures = project["detectors"] if "detectors" in project else [dict(x=project["detectorX"], y=0, radius=project["detectorRadius"])]
-    if not sources or not apertures:
+    receivers = project["detectors"] if "detectors" in project else [dict(x=project["detectorX"], y=0, radius=project["detectorRadius"])]
+    if not sources or not receivers:
         raise ValueError("Add at least one source and one detector.")
 
     disks, detectors = build_contacts(
-        project={**project, "sources": sources, "detectors": apertures},
+        project={**project, "sources": sources, "detectors": receivers},
         sample=sample,
     )
     source = disks[0] if len(disks) == 1 else MomentRT.SurfaceSourceGroup(sources=disks)
@@ -182,58 +150,49 @@ def evaluate(
         source = disks[active_source]
     if progress:
         progress("Meshing")
-    mesh: MomentRT.TetrahedralMesh | MomentRT.CartesianMesh
-    if mesh_type == "Tetrahedral":
-        contacts: list[MomentRT.SurfaceSource | MomentRT.SurfaceDetector] = []
-        if refinement in ("Sources", "Both"):
-            contacts.extend(disks)
-        if refinement in ("Detectors", "Both"):
-            contacts.extend(detectors.values())
-        if contacts:
-            fine = project["contactStep"]
-            distance = project["contactDistance"]
-            if not 0.01 <= fine <= step or distance <= 0:
-                raise ValueError("Use a positive refinement distance and a contact size from 0.01 mm to the global size.")
-            # Bound work before asking the native mesher to refine the contact neighborhoods.
-            extent = max(float(contact.radius.to("mm").magnitude) for contact in contacts) + distance
-            local_volume = min(width, 2 * extent) ** 2 * min(depth, extent)
-            if local_volume / fine**3 > limit:
-                raise ValueError("Increase the contact size or reduce the refinement distance.")
-        mesh = MomentRT.TetrahedralMesh.from_sample(
-            sample=sample,
-            resolution=step * units.mm,
-        )
-        if contacts:
-            mesh.refine_near(
-                objects=contacts,
-                resolution=fine * units.mm,
-                distance=distance * units.mm,
-            )
-    else:
-        mesh = MomentRT.CartesianMesh.from_sample(
-            sample=sample,
-            resolution=step * units.mm,
-        )
-    if reference and isinstance(mesh, MomentRT.TetrahedralMesh):
-        # The reference uses the fitted vertices and elements as an explicit
-        # mesh. Its optical regions differ from the original sample snapshot.
-        mesh = MomentRT.TetrahedralMesh(points=mesh.points, tetrahedra=mesh.tetrahedra)
+    mesh = build_mesh(settings=settings, project=project, disks=disks, detectors=detectors, sample=sample, reference=bool(reference))
     node_count = math.prod(mesh.shape)
-    if node_count > limit:
-        raise ValueError(f"{node_count:,} nodes exceed the Studio {model} limit of {limit:,}. Increase element sizes or reduce refinement.")
     boundaries = MomentRT.Boundaries.uniform(condition=MomentRT.RobinBoundary(effective_reflectance=project["reflectance"]))
     if action == "sensitivity":
         if model != "P1":
             raise ValueError("Detector sensitivities require P1.")
         if detector not in detectors:
             raise ValueError("Select an existing detector.")
+    if model == "P1":
+        compute = project.get("compute", "cpu")
+        linear_options = {} if compute == "direct" else dict(linear_solver="cg", backend=compute, precision="mixed" if compute == "metal" else "float64")
+        transport = MomentRT.P1(boundaries=boundaries, retain_adjoint=action == "sensitivity", workers=project.get("workers", 6), **linear_options)
+    else:
+        transport = solvers[model](boundaries=boundaries)
     simulation = MomentRT.Simulation(
         medium=optical_medium,
         mesh=mesh,
         source=source,
         detectors=detectors,
-        solver=MomentRT.P1(boundaries=boundaries, retain_adjoint=True) if action == "sensitivity" else solvers[model](boundaries=boundaries),
+        solver=transport,
     )
+    scan = None
+    started = time.perf_counter()
+    if project.get("adapt") == "Detector" and model == "P1" and mesh_type == "Tetrahedral" and action in ("solve", "measure", "matrix", "sensitivity"):
+        target = project.get("targetError", 1)
+        steps = project.get("maxPasses", 5)
+        monitor = project.get("monitor", 1)
+        if not 0 < target < 100 or type(steps) is not int or not 3 <= steps <= 10 or type(monitor) is not int or not 0 <= monitor <= len(detectors):
+            raise ValueError("Choose an existing detector, a target between 0 and 100% and 3–10 passes.")
+        monitor_label = f"D{monitor}" if monitor else "All detectors"
+        if progress:
+            progress(f"Refining for {monitor_label} · target {target:g}%")
+        # Always mark on the physical sample, including when displaying a
+        # material-free reference. This keeps both nodal arrays aligned.
+        physical = copy.copy(simulation)
+        physical.medium = sample
+        physical.source = disks[0] if len(disks) == 1 else MomentRT.SurfaceSourceGroup(sources=disks)
+        scan = physical.run_adaptive(
+            detector=f"D{monitor or 1}", tolerance=target / 100, max_iterations=steps, max_nodes=limit, refine_interfaces=True, all_detectors=monitor == 0, per_source=True
+        )
+        mesh = scan.result.fluence.mesh
+        node_count = math.prod(mesh.shape)
+        simulation.mesh = mesh
     if action == "system":
         return {"figure": simulation.plot_system(show=False)}
     preview: dict[str, Any] = {}
@@ -268,17 +227,61 @@ def evaluate(
         progress("Checking mesh and contacts")
     report = simulation.validate()
     response: dict[str, Any] = {"report": report.summary(), "valid": report.valid}
+    if scan is not None:
+        powers = scan.powers.to("uW").magnitude
+        response["convergence"] = dict(
+            detector=monitor_label,
+            target=target,
+            cells=scan.cells,
+            powers=powers.tolist(),
+            changes=[None if value is None else 100 * value for value in scan.changes],
+            channels={name: [power * 1e6 for power in history] for name, history in scan.channel_powers.items()},
+            estimatedError=None if scan.estimated_error is None else 100 * scan.estimated_error,
+            areaErrors=(100 * np.array(scan.area_errors)).tolist(),
+            stop="Target reached" if scan.converged else "Node limit reached" if scan.budget_reached else "Stagnated" if scan.stagnated else "Pass limit reached",
+        )
+    if action == "matrix" and report.valid:
+        independent = simulation.iter_sources(sources={f"S{i}": disk for i, disk in enumerate(disks, 1)}, batch_size=len(disks))
+        response["matrix"] = [
+            dict(
+                source=name,
+                report=report.summary(),
+                readings={key: item.collected_power.to("uW").magnitude for key, item in row.detectors.items()},
+                energy={key: value.to("uW").magnitude for key, value in row.energy_balance.items()},
+                linearResidual=row.linear_relative_residual,
+            )
+            for name, row in independent
+        ]
+        response["solveSeconds"] = time.perf_counter() - started
+        return response
     if action in ("measure", "solve", "sensitivity") and report.valid:
         if progress:
             progress("Assembling and solving")
-        started = time.perf_counter()
-        result = simulation.run()
+        if scan is None:
+            started = time.perf_counter()
+        result = scan.result if scan is not None and not reference and active_source is None else simulation.run()
         if progress:
             progress("Preparing results")
         response["solveSeconds"] = time.perf_counter() - started
         if not isinstance(result, MomentRT.SimulationResult):
             raise TypeError("Studio requires a steady-state monochromatic result.")
+        if model == "P1":
+            response["performance"] = {
+                key: result.diagnostics[key] for key in ("assembly_seconds", "setup_seconds", "linear_solve_seconds", "matrix_bytes", "iterations") if key in result.diagnostics
+            }
+            response["compute"] = f"{result.diagnostics.get('backend', 'cpu').upper()} · {result.diagnostics.get('precision', 'float64')} · {result.diagnostics['method'].upper()}"
         response["readings"] = {key: item.collected_power.to("uW").magnitude for key, item in result.detectors.items()}
+        if action == "measure" and apertures is not None:
+            if detector not in detectors:
+                raise ValueError("Choose one fiber and up to 256 apertures.")
+            receiver = receivers[list(detectors).index(detector)]
+            if "na" not in receiver:
+                raise ValueError("Select an optical fiber.")
+            response["collection"] = []
+            for aperture in apertures:
+                variant = dict(project, sources=[], detectors=[dict(receiver, na=aperture)])
+                _, contacts = build_contacts(project=variant, sample=sample)
+                response["collection"].append(contacts["D1"].measure(result=result).collected_power.to("uW").magnitude)
         if action == "sensitivity":
             sensitivity = result.sensitivity(detector=detector)
             if sensitivity.adjoint is None:
@@ -328,58 +331,7 @@ def evaluate(
         if action == "measure":
             return response
 
-        display = result.fluence
-        nodal_values = result.fluence.values.to("W/m**2").magnitude
-        if isinstance(mesh, MomentRT.TetrahedralMesh):
-            display = result.fluence.resample(resolution=display_step * units.mm)
-        response["grid"] = {
-            "shape": display.mesh.shape,
-            "values": display.values.to("W/m**2").magnitude.ravel().tolist(),
-            "interpolated": isinstance(mesh, MomentRT.TetrahedralMesh),
-            "nodalMinimum": float(nodal_values.min()),
-        }
-        if isinstance(mesh, MomentRT.TetrahedralMesh):
-            response["grid"]["nodal"] = nodal_values.ravel().tolist()
-        if reference:
-            return response
-        if isinstance(mesh, MomentRT.TetrahedralMesh):
-            response["tetrahedra"] = cells.ravel().tolist()
-            # Sample each depth profile on the FEM field independently of the volume texture.
-            positions = np.empty((len(disks), 101, 3))
-            for index, disk in enumerate(disks):
-                positions[index, :, :2] = disk.position.to("mm").magnitude[:2]
-            positions[:, :, 2] = np.linspace(0, depth, 101)
-            response["profiles"] = mesh._interpolate(
-                points=positions * units.mm,
-                values=nodal_values,
-            ).tolist()
-            response["nodes"] = np.column_stack((points, nodal_values)).tolist()
-
-        # Select real element centers near regular bin centers, without
-        # averaging vectors across material boundaries or biasing fine regions.
-        flux = None
-        if result.flux is not None:
-            centers = result.flux.positions.to("mm").magnitude
-            vectors = result.flux.values.to("W/m**2").magnitude
-            scaled = (centers - origin.to("mm").magnitude) * 18 / size.to("mm").magnitude
-            bins = np.floor(scaled).astype(int)
-            distance_squared = np.sum((scaled - bins - 0.5) ** 2, axis=1)
-            order = np.argsort(distance_squared, kind="stable")
-            _, first_indices = np.unique(bins[order], axis=0, return_index=True)
-            selected = order[first_indices]
-            flux = {
-                "samples": np.column_stack((centers[selected], vectors[selected])).tolist(),
-                "maximum": float(np.linalg.norm(vectors, axis=1).max()),
-            }
-
         response.update(
-            mesh=preview,
-            flux=flux,
-            figure=display.plot(
-                view=project["view"],
-                scale="linear",
-                overlays=[*disks, *detectors.values()],
-                show=False,
-            ),
+            field_payload(result=result, settings=settings, view=project.get("view", "volume"), disks=disks, detectors=detectors, preview=preview, reference=bool(reference))
         )
     return response

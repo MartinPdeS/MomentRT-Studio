@@ -35,16 +35,25 @@ function button(parent, label, click, active = false) {
   parent.append(el);
   return el;
 }
+let supportedDevices = ["cpu","direct"];
+const devicesReady = fetch("/backends.json").then(response => response.json()).then(devices => {
+  supportedDevices = devices;
+  const selector = document.querySelector("[data-setting=compute] select");
+  if (selector) for (const option of selector.options) option.disabled = !devices.includes(option.value);
+}).catch(() => {});
 const base = {
   name: "Contact sensor",
   sample: "Uniform",
   solver: "P1",
+  compute: "cpu",
+  workers: 6,
   view: "volume",
   width: 6,
   depth: 4,
   step: 0.5,
   meshType: "Tetrahedral",
   refine: "Both",
+  adapt: "Manual", monitor: 0, targetError: 1, maxPasses: 5,
   contactStep: 0.35,
   contactDistance: 0.3,
   displayStep: 0.25,
@@ -460,12 +469,12 @@ const groups = {
   ],
   Mesh: [
     "grid",
-    ["meshType", "step", "refine", "contactStep", "contactDistance", "displayStep"],
+    ["meshType", "step", "refine", "contactStep", "contactDistance", "adapt", "monitor", "targetError", "maxPasses", "displayStep"],
     "The mesh follows material interfaces. Local sizing targets disk neighborhoods. Check convergence by refining both sizes.",
   ],
   Solver: [
     "play",
-    ["solver", "reflectance"],
+    ["solver", "reflectance", "compute", "workers"],
     "Uniform Robin faces. Effective diffuse reflectance applies to all six faces. SP3 and P3 require zero reflectance.",
   ],
   Studies: ["chart", [], ""],
@@ -491,17 +500,22 @@ const labels = {
   meshType: "Mesh type",
   step: "Global size (mm)",
   refine: "Refine near",
+  adapt: "Refinement", monitor: "Monitor", targetError: "Target change (%)", maxPasses: "Maximum passes",
   contactStep: "Contact size (mm)",
   contactDistance: "Distance (mm)",
   displayStep: "Display step (mm)",
   solver: "Transport",
+  compute: "Compute",
+  workers: "CPU workers",
   reflectance: "Reflectance",
 };
 const choices = {
   meshType: ["Tetrahedral", "Cartesian"],
+  adapt: ["Manual", "Detector"],
   refine: ["Both", "Sources", "Detectors", "None"],
   sample: ["Uniform", "Layered", "Skin"],
   solver: ["P1", "SP3", "P3"],
+  compute: ["cpu", "direct", "auto", "metal", "cuda"],
   view: ["volume", "isosurfaces", "slices"],
 };
 let recovery = JSON.parse(localStorage.getItem("momentrt-recovery") || "[]");
@@ -581,7 +595,7 @@ const keys = {
 // Keep the ordered "spheres" array for compatibility with saved projects.
 function objectKeys(type, item) {
   if (type !== "spheres" && Object.hasOwn(item, "na"))
-    return [...keys[type], "na", "couplingIndex", ...(type === "sources" ? ["efficiency"] : [])];
+    return [...keys[type], "na", "couplingIndex", ...(type === "sources" ? ["efficiency"] : []), ...fiberOptions(type).filter(key => key in item)];
   return type === "spheres" && Object.hasOwn(item, "sizeX")
     ? ["x", "y", "z", "sizeX", "sizeY", "sizeZ", "absorption", "scattering"]
     : keys[type];
@@ -595,22 +609,6 @@ Object.assign(labels, {
   scattering: "μs′ (mm⁻¹)",
 });
 groups.Inclusion = ["box", []];
-function normalize(input) {
-  const { sourceX, detectorX, sourceRadius, detectorRadius, power, ...model } = structuredClone(input);
-  // Projects saved before version 3 were solved on Cartesian grids.
-  if (!("meshType" in model))
-    Object.assign(model, {
-      meshType: "Cartesian",
-      refine: "None",
-      contactStep: base.contactStep,
-      contactDistance: base.contactDistance,
-      displayStep: base.displayStep,
-    });
-  model.sources ??= [{ x: sourceX, y: 0, radius: sourceRadius, power }];
-  model.detectors ??= [{ x: detectorX, y: 0, radius: detectorRadius }];
-  model.spheres ??= [];
-  return model;
-}
 function openProject(input) {
   const tab = {
     model: normalize(input),
@@ -645,53 +643,6 @@ function select(type, index = 0, changeView = true, view = "system") {
   $("inspectorScroll").scrollTop = 0;
   if (changeView) display(current.view);
   else scene.draw();
-}
-function remember() {
-  current.undo.push(structuredClone(current.model));
-  if (current.undo.length > 60) current.undo.shift();
-  current.redo = [];
-}
-function edited() {
-  current.selected.clear();
-  current.thresholds = {};
-  current.line = null;
-  current.sourceIndex = 0;
-  current.comparison = null;
-  current.plots = {};
-  current.study?.resume?.();
-  current.study = null;
-  current.view = current.group === "Mesh" ? "mesh" : "system";
-  if (current.result?.grid)
-    current.previous = { result: current.result, model: current.solvedModel, plots: current.solvedPlots };
-  current.result = null;
-  current.dirty = true;
-  current.state = current.previous ? "Results outdated" : "Edited";
-  render();
-  display(current.view);
-}
-function restore(from, to) {
-  if (!current || current.busy || !current[from].length) return;
-  current[to].push(current.model);
-  const previous = current.model;
-  current.model = current[from].pop();
-  current.model.view = previous.view;
-  if (
-    JSON.stringify({ ...physicalModel(previous), name: "" }) ===
-    JSON.stringify({ ...physicalModel(current.model), name: "" })
-  ) {
-    current.dirty = true;
-    render();
-    scene.draw();
-    return;
-  }
-  if (current.selection) {
-    current.index = Math.max(0, Math.min(current.index, current.model[current.selection].length - 1));
-  } else if (current.group !== "Mesh") {
-    current.group = "Sample";
-    current.selection = null;
-  }
-  current.hidden.clear();
-  edited();
 }
 $("undo").onclick = () => restore("undo", "redo");
 $("redo").onclick = () => restore("redo", "undo");
@@ -729,6 +680,10 @@ function deleteObject(type, index) {
   if (!canDeleteObject(type, index)) return;
   remember();
   current.model[type].splice(index, 1);
+  if (type === "detectors") {
+    if (current.model.monitor === index + 1) current.model.monitor = 1;
+    else if (current.model.monitor > index + 1) current.model.monitor--;
+  }
   current.hidden.clear();
   if (index < current.index) current.index--;
   current.index = Math.max(0, Math.min(current.index, current.model[type].length - 1));
@@ -847,6 +802,8 @@ function render() {
     button(row, "×", () => {
       if (tab.dirty && !confirm("Close without saving changes?")) return;
       tab.controller?.abort();
+      tab.study?.controller?.abort();
+      tab.result?.matrixController?.abort();
       tab.study?.resume?.();
       tabs = tabs.filter((t) => t !== tab);
       activate(tab === current ? tabs.at(-1) : current);
@@ -1132,7 +1089,11 @@ function render() {
     if (!inclusion) sampleLibrary = library;
   }
   for (const key of names) {
+    if (fiber && fiberOptions(type).includes(key)) continue;
     if (group === "Mesh") {
+      if (["adapt", "monitor", "targetError", "maxPasses"].includes(key) && model.solver !== "P1") continue;
+      if (["monitor", "targetError", "maxPasses"].includes(key) && model.adapt !== "Detector") continue;
+      if (key === "adapt" && model.meshType !== "Cartesian") fields.insertAdjacentHTML("beforeend", "<h5>Adaptive mesh · on Solve</h5>");
       if (model.meshType === "Cartesian" && !["meshType", "step"].includes(key)) continue;
       if (model.refine === "None" && ["contactStep", "contactDistance"].includes(key)) continue;
       if (key === "step") {
@@ -1179,17 +1140,28 @@ function render() {
       if (key === "refine") fields.insertAdjacentHTML("beforeend", "<h5>Contact refinement</h5>");
     }
     if (skin && group === "Sample" && !["name", "sample", "width", "depth", "anisotropy"].includes(key)) continue;
+    if (model.solver !== "P1" && ["compute", "workers"].includes(key)) continue;
     if (skin && key === "anisotropy" && !model.spheres.length) continue;
     if (model.sample !== "Layered" && (key.startsWith("layer") || key === "thickness")) continue;
     const property = key === "wavelength" ? model : target;
     const label = document.createElement("label");
     label.dataset.setting = key;
     label.textContent = skin && key === "anisotropy" ? "Inclusion g" : labels[key];
-    const input = document.createElement(choices[key] ? "select" : "input");
-    if (choices[key]) for (const option of choices[key]) input.add(new Option(option, option));
+    const input = document.createElement(choices[key] || key === "monitor" ? "select" : "input");
+    if (key === "monitor") {
+      input.add(new Option("All detectors", 0));
+      model.detectors.forEach((item, index) => input.add(new Option("D" + (index + 1), index + 1)));
+    }
+    else if (choices[key]) for (const option of choices[key]) {
+      const devices = { direct: "CPU · LU", auto: "Auto · CG", cpu: "CPU · CG", metal: "Metal GPU", cuda: "CUDA GPU" };
+      const entry = new Option(key === "compute" ? devices[option] : option, option);
+      if (key === "compute") entry.disabled = !supportedDevices.includes(option);
+      input.add(entry);
+    }
     else if (key !== "name") {
       input.type = "number";
       input.step = "any";
+      if (key === "workers") Object.assign(input, { min: "1", max: "64", step: "1" });
     }
     const scale = fiber && key === "radius" ? 2 : key === "efficiency" ? 100 : 1;
     if (fiber && key === "radius") {
@@ -1213,7 +1185,7 @@ function render() {
         notify("Enter a valid value");
         return;
       }
-      const value = input.type === "number" ? input.valueAsNumber / scale : input.value.trim();
+      const value = input.type === "number" ? input.valueAsNumber / scale : key === "monitor" ? Number(input.value) : input.value.trim();
       const error = fiber && fiberSettingError(key, value, target);
       if (error) {
         input.value = displayed;
@@ -1457,6 +1429,11 @@ function render() {
         ["FEM nodes", result.mesh.stats.nodes.toLocaleString()],
         ["Tetrahedra", result.mesh.stats.elements.toLocaleString()],
         [grid.interpolated ? "Interpolated grid" : "Grid", grid.shape.join(" × ")],
+        ["Assembly", result.performance?.assembly_seconds != null ? (1000 * result.performance.assembly_seconds).toFixed(2) + " ms" : null],
+        ["Solver setup", result.performance?.setup_seconds != null ? (1000 * result.performance.setup_seconds).toFixed(2) + " ms" : null],
+        ["Linear solve", result.performance?.linear_solve_seconds != null ? (1000 * result.performance.linear_solve_seconds).toFixed(2) + " ms" : null],
+        ["Matrix storage", result.performance?.matrix_bytes != null ? (result.performance.matrix_bytes / 1048576).toFixed(2) + " MiB" : null],
+        ["CG iterations", result.performance?.iterations],
         ["Linear residual", result.linearResidual?.toExponential(2)],
         ["Adjoint residual", sensitivity ? data?.residual?.toExponential(2) : null],
       ]) {
@@ -1484,6 +1461,28 @@ function render() {
     if (group === "Mesh") {
       fields.insertAdjacentHTML("beforeend", '<section id="meshSummary" aria-live="polite"></section>');
       meshSummary();
+    }
+    if (group === "Solver" && model.solver === "P1") {
+      const guide = document.createElement("details");
+      const tab = current;
+      guide.className = "computeGuide";
+      guide.open = !!tab.computeGuideOpen;
+      guide.ontoggle = () => {
+        if (guide.isConnected) tab.computeGuideOpen = guide.open;
+      };
+      guide.innerHTML = `<summary>CPU vs GPU</summary>
+<div class="computeBody">
+  <p><b>Multicore CPU</b> shares assembly across workers. A single source may use fewer than six.</p>
+  <p><b>GPU</b> can help on large meshes. Apple Metal uses mixed precision. NVIDIA CUDA uses double precision.</p>
+  <p><b>Auto</b> keeps double precision. On a Mac, choose Metal to use the GPU.</p>
+  <div class="computeSample">
+    <strong>Example · six sources</strong>
+    <div>CPU · 6 workers <b>44.5 ms</b></div>
+    <div>GPU · Metal <b>94.5 ms</b></div>
+    <small>13,824 nodes · Apple Silicon · median of three warm diffusion solves.</small>
+  </div>
+</div>`;
+      fields.append(guide);
     }
     if ((skin && group === "Sample") || group === "Solver") fields.append(note);
   }
@@ -1535,6 +1534,7 @@ function dashboard() {
   });
   for (const key of [
     "Energy",
+    ...(result.convergence ? ["Convergence"] : []),
     "Coupling",
     "Matrix",
     "Separation",
@@ -1607,38 +1607,6 @@ function download(name, content, type) {
   link.href = URL.createObjectURL(new Blob([content], { type }));
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-}
-async function evaluate(tab, action, detector, reference = false) {
-  // The volume figure supplies the complete grid, level controls and contact
-  // overlays for every Fluence display, including projects saved on Slices.
-  const project = physicalModel(tab.model);
-  if (action === "solve" && !reference) project.view = "volume";
-  const stream = action === "solve" && !reference && !!tab.controller;
-  const response = await fetch("/evaluate", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    signal: stream ? tab.controller.signal : undefined,
-    body: JSON.stringify({ action, project, detector, reference, stream, activeSource: tab.activeSource }),
-  });
-  if (stream && response.ok && response.headers.get("content-type").includes("ndjson")) {
-    let buffer = "";
-    for await (const part of response.body.pipeThrough(new TextDecoderStream())) {
-      const lines = (buffer + part).split("\n");
-      buffer = lines.pop();
-      for (const line of lines) {
-        if (!line) continue;
-        const message = JSON.parse(line);
-        if (message.error) throw Error(message.error);
-        if (message.result) return message.result;
-        tab.state = message.stage + "…";
-        if (current === tab) $("state").textContent = tab.state;
-      }
-    }
-    throw Error("Simulation interrupted");
-  }
-  const data = await response.json();
-  if (!response.ok) throw Error(data.error || "Simulation failed");
-  return data;
 }
 async function display(view) {
   const tab = current,
@@ -1975,6 +1943,8 @@ async function compute(action) {
   try {
     const result = await evaluate(tab, action);
     if (result.figure) {
+      if (result.convergence) tab.panel = "Convergence";
+      else if (tab.panel === "Convergence") tab.panel = "Energy";
       tab.plots = {};
       tab.plots.mesh = result.mesh.figure;
       tab.plots.stats = result.mesh.stats;
@@ -2117,6 +2087,7 @@ function importText(text) {
         return (
           typeof input[key] !== typeof value ||
           (choices[key] && !choices[key].includes(input[key])) ||
+          (key === "workers" && (!Number.isInteger(input[key]) || input[key] < 1 || input[key] > 64)) ||
           (typeof value === "number" && !Number.isFinite(input[key]))
         );
       })
@@ -2259,7 +2230,7 @@ const infoDescriptions = {
   series: "Enter up to 12 values separated by commas. Use the units shown beside the parameter.",
   metric: "Switch between collected power and its share of total injected power without rerunning the study.",
   startStudy: "Compare detector responses. Sweeps of collection NA reuse the field at each fixed configuration.",
-  stopStudy: "Finish the current solve, then stop the sweep and keep completed runs.",
+  stopStudy: "Cancel the current solve and keep completed runs.",
   studyCSV: "Download collected power in µW and coupling in percent for every detector and study value.",
   name: "Set the name used in the project tabs and saved copies.",
   sample: "Choose a uniform material, a two-layer sample or the three-layer skin preset at 850 nm.",
@@ -2272,17 +2243,28 @@ const infoDescriptions = {
     "Set the wavelength shared by all sources. Custom optical coefficients stay fixed. The skin preset uses 850 nm.",
   contactType: "Use a disk for diffuse illumination or full collection. Choose a fiber to specify its core and angular cone.",
   coreDiameter: "Active core diameter in mm. Switching contact type preserves the footprint.",
-  launchedPower: "Optical power before coupling. Multiply by the coupling fraction to get injected power.",
-  efficiency: "Percentage of launched power entering the sample. Set it independently of NA.",
+  launchedPower: "Optical power before coupling and optional Fresnel transmission.",
+  efficiency: "Fraction of launched power in percent before optional Fresnel loss.",
   na: "Numerical aperture equals the coupling index times the sine of the cone half-angle.",
   couplingIndex: "Refractive index just outside the fiber. Its initial value follows the sample index.",
   power: "Set the optical power delivered into the sample by this source, in milliwatts.",
   meshType: "Choose a fitted tetrahedral mesh or a regular Cartesian grid subdivided into tetrahedra.",
   step: "Set the target element size across the sample. Reduce it to check whether detector readings stabilize.",
+  tilt: "Fiber tilt in the coupling medium from the surface normal. For collection the guide points back toward the sample.",
+  azimuth: "Direction of the guide in the sample plane from +X toward +Y.",
+  beam: "Specify relative radiance inside the launch cone. P3 retains the azimuth of a tilted beam.",
+  sigma: "Angular standard deviation of the truncated Gaussian radiance in degrees.",
+  coreIndex: "Enter the fiber index for single-pass unpolarized Fresnel transmission. Zero disables this loss.",
+  adapt: "Detector refines tetrahedra near contacts, interfaces and sensitive regions during P1 solves.",
+  monitor: "Check every source separately and together at the selected detectors. The largest change controls refinement.",
+  targetError: "Stop after two successive changes below this threshold and aperture area errors within 5%. This estimates mesh sensitivity only.",
+  maxPasses: "Limit the number of solves including the starting mesh.",
   refine: "Choose which contact neighborhoods receive smaller tetrahedra.",
   contactStep: "Set the target element size near the selected disks. Smaller elements can improve aperture sampling.",
   contactDistance: "Set how far local mesh refinement extends around each selected contact.",
   displayStep: "Set the spacing of the interpolated volume in mm. This changes rendering detail only.",
+  compute: "Choose CPU LU or conjugate gradients. Auto keeps double precision. Metal uses single precision with double-precision residual correction. GPU runtimes are optional.",
+  workers: "Maximum CPU threads for matrix assembly and independent CG source columns, from 1 to 64.",
   solver: "Select P1 diffusion, simplified SP3 or full P3. Higher orders require more memory.",
   reflectance: "Set the fraction of diffuse light reflected back at every face. SP3 and P3 require zero.",
   fieldDisplay:
@@ -2378,12 +2360,6 @@ function updateInfo(target) {
 document.addEventListener("pointerover", (event) => updateInfo(event.target));
 document.addEventListener("focusin", (event) => updateInfo(event.target));
 let objectClipboard;
-function physicalModel(model) {
-  const project = { ...model };
-  for (const type of Object.keys(types))
-    project[type] = model[type].map((item) => Object.fromEntries(objectKeys(type, item).map((k) => [k, item[k]])));
-  return project;
-}
 function pasteObject() {
   if (!objectClipboard || current.busy) return;
   addObject(objectClipboard.type, objectClipboard.item);

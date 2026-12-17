@@ -60,28 +60,45 @@ In **Sources** or **Detectors**, switch **Contact** from **Disk** to
 Enter a numerical aperture (NA) and the refractive index immediately
 outside the core. The index initially follows the sample and can be
 edited independently. The half-angle is arcsin(NA / coupling index).
-The normal cone guides in the sample show the angular extent near
-each core. They are schematic and stop at the sample walls.
+Open **Direction & interface** to tilt a guide into the sample. Azimuth
+runs from +X toward +Y. The receiver collects rays traveling back toward
+its core. The guide stops at the walls and disappears for cones crossing
+the horizon. The disk stays in the surface plane.
 
-* For launch, enter power before coupling and a coupling percentage.
-  A 1 mW source at 80% injects 0.8 mW regardless of NA. **P1** uses only
-  that incoming current. **SP3** and **P3** project uniform radiance
-  inside the launch cone onto their boundary moments. This feature
-  requires a MomentRT build supporting source NA. It does not resolve
-  individual modes, specular reflection or Fresnel transmission.
-* For collection, the Lambertian fraction is (NA / coupling index)² of
-  the escaping power through the core. The detector table reports the
-  collected share of **total injected** power. Use **Collection NA** to
-  compare co-located receivers. Doubling NA from 0.22 to 0.44 quadruples
-  collected power. These are alternative measurements, so do not sum them.
-* Under **Studies**, vary launch NA, collection NA or coupling for a
-  fiber. Collection sweeps reuse a hemispherical solution for each fixed
-  configuration. **Launch cone** uses SP3 to vary the incident distribution.
-  Compare individual emitters in **Six around one** using **Matrix**.
-* **Single-fiber reflectance** overlaps a source and receiver in a strongly
-  scattering sample. Near-source power is particularly sensitive to the
-  transport model and mesh. Check convergence and compare with independent
-  transport data before interpreting it. Negative readings are reported.
+* **Uniform**, **Gaussian** and **Custom** set relative launch radiance.
+  Gaussian width is the angular standard deviation. Custom values sample
+  the axis, halfway to the rim and the rim itself.
+* Set a positive **Core index** for unpolarized single-pass Fresnel loss
+  after coupling efficiency. Zero disables it. Directions and profiles
+  are specified in the sample. The model omits reflected-light feedback.
+* P1 uses coupled power and Lambertian collection. For a normal axis
+  without Fresnel losses, doubling NA quadruples the accepted fraction.
+  SP3 integrates polar moments and P3 includes azimuthal dependence.
+  Try **Tilted Gaussian** and change the azimuth from 0 to 180 degrees.
+* **Matrix** shares a prepared operator across all emitters. Fixed-mesh
+  power sweeps reuse linear source responses. Collection NA sweeps
+  remeasure the same boundary field at each fixed transport configuration.
+* Near-source predictions can have large angular truncation errors.
+  In the MomentRT slab benchmark at 1.25 mm separation and NA 0.39,
+  P3 predicted twice the Monte Carlo power even on the finest grid.
+
+Adaptive refinement
+~~~~~~~~~~~~~~~~~~~
+
+With **P1** and **Tetrahedral**, choose **Mesh → Refinement → Detector**.
+Choose all detectors or a single receiver, target change in percent and maximum passes.
+**Run simulation** starts refinement around contacts, material boundaries
+and regions that affect the monitored reading. **Results → Convergence**
+shows the relative change in collected power, maximum contact area error
+and stopping reason. Toggle **Power** for the measured values.
+
+Two consecutive changes must meet the target with sampled area errors
+within 5%. Each pass checks the combined power and every individual
+source at the selected detectors. The two-pass estimate is the largest
+relative change across those channels over the last two transitions.
+This measures spatial sensitivity. It cannot certify transport accuracy.
+The scan also stops if progress stalls, at the pass limit or before
+exceeding 25,000 nodes. Inspect the stopping reason before using the result.
 
 Exploring inclusions
 ~~~~~~~~~~~~~~~~~~~~
@@ -329,8 +346,8 @@ detector in the volume, coupling table or chart to highlight it.
 distance from one selected source. All sources still contribute.
 
 Choose **Matrix** to see individual source contributions. For multiple
-sources, select **Run matrix** to solve once per emitting disk while
-retaining all contacts for refinement. Each cell reports collected µW
+sources, select **Run matrix** to reuse the same prepared system for all
+emitters. **Cancel matrix** interrupts the calculation. Each cell reports collected µW
 or the percentage of that row's injected power. Select a cell to highlight
 its detector. **Matrix CSV** includes both units.
 

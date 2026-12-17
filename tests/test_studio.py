@@ -4,6 +4,8 @@ from __future__ import annotations
 import numpy as np
 import pytest
 import momentrt_studio.studio
+from MomentRT.transport.p1 import _PreparedDiffusion
+from MomentRT.detector import NegativeDetectorPowerError
 
 
 PROJECT = {
@@ -213,9 +215,7 @@ def test_studio_sensitivity(mesh_type: str) -> None:
     assert elements[:, 3].sum() == pytest.approx(144)
     assert elements[:, 4].min() < 0 < elements[:, 4].max()
     step = 1e-5
-    readings = [
-        momentrt_studio.studio.evaluate(project=dict(project, baseAbsorption=0.02 + offset), action="measure")["readings"]["D2"] for offset in (-step, 0, step)
-    ]
+    readings = [momentrt_studio.studio.evaluate(project=dict(project, baseAbsorption=0.02 + offset), action="measure")["readings"]["D2"] for offset in (-step, 0, step)]
     assert elements[:, 3] @ elements[:, 4] == pytest.approx((readings[0] - readings[2]) / (2 * step * readings[1]), rel=1e-6)
 
 
@@ -386,3 +386,86 @@ def test_invalid_launch(*, invalid: dict[str, float]) -> None:
     source = dict(x=-1, y=0, radius=0.8, power=1, na=0.22, couplingIndex=1.4, efficiency=0.8)
     with pytest.raises(ValueError, match="Source 1"):
         momentrt_studio.studio.evaluate(project=dict(PROJECT, sources=[source | invalid]), action="validate")
+
+
+def test_solver_device() -> None:
+    """Compare the multicore default with an explicit direct measurement."""
+    direct = momentrt_studio.studio.evaluate(project={**PROJECT, "compute": "direct", "workers": 1}, action="measure")
+    assert direct["compute"].endswith("LU")
+    result = momentrt_studio.studio.evaluate(project=PROJECT, action="measure")
+    assert result["compute"] == "CPU · float64 · CG"
+    assert result["performance"]["iterations"] > 0
+    assert result["performance"]["linear_solve_seconds"] > 0
+    assert result["readings"] == pytest.approx(direct["readings"], rel=1e-9)
+
+
+def test_matrix_prepares_once(monkeypatch):
+    """Compare every column with independent solves and count solver setups."""
+    project = dict(PROJECT, detectorX=2, detectorRadius=0.55, compute="direct", sources=[dict(x=x, y=0, radius=0.65, power=1 + x / 2) for x in (-1, 0, 1)])
+    expected = [momentrt_studio.studio.evaluate(project=project, action="measure", active_source=i)["readings"]["D1"] for i in range(3)]
+    setups = []
+    solver = _PreparedDiffusion._solver
+
+    def counted(self, *, matrix):
+        """Record each setup of the common P1 operator."""
+        setups.append(matrix)
+        return solver(self, matrix=matrix)
+
+    monkeypatch.setattr(_PreparedDiffusion, "_solver", counted)
+    result = momentrt_studio.studio.evaluate(project=project, action="matrix")
+    assert len(setups) == 1
+    np.testing.assert_allclose([row["readings"]["D1"] for row in result["matrix"]], expected, rtol=1e-10)
+
+
+def test_refinement_stop():
+    """Require two stable steps before declaring the detector converged."""
+    project = dict(PROJECT, meshType="Tetrahedral", adapt="Detector", monitor=1, targetError=10, maxPasses=5, displayStep=0.5)
+    result = momentrt_studio.studio.evaluate(project=project, action="measure")
+    history = result["convergence"]
+    assert history["stop"] == "Target reached"
+    assert 3 <= len(history["cells"]) < 5
+    assert history["powers"][-1] == result["readings"]["D1"]
+    assert max(history["areaErrors"][-2:]) <= 5
+    project.update(targetError=1e-10, maxPasses=3)
+    assert momentrt_studio.studio.evaluate(project=project, action="measure")["convergence"]["stop"] == "Pass limit reached"
+
+
+def test_remeasure_angular_collection():
+    """Check the same outgoing trace at two NAs with tilt and Fresnel losses."""
+    settings = dict(y=0, radius=0.8, na=0.39, couplingIndex=1.4, coreIndex=1.46, tilt=10, azimuth=30)
+    project = dict(PROJECT, solver="SP3", sources=[dict(settings, x=-1, power=1, efficiency=1, beam=1, sigma=4)], detectors=[dict(settings, x=1)])
+    result = momentrt_studio.studio.evaluate(project=project, action="measure", apertures=[0.39, 0.8])
+    project["detectors"][0]["na"] = 0.8
+    second = momentrt_studio.studio.evaluate(project=project, action="measure")
+    np.testing.assert_allclose(result["collection"], [result["readings"]["D1"], second["readings"]["D1"]], rtol=1e-10)
+
+
+@pytest.mark.parametrize(
+    "invalid", [{"workers": 0}, {"workers": 1.5}, {"adapt": "Unknown"}, {"compute": "Unknown"}, {"width": float("inf")}, {"detectors": [{"radius": 1, "x": 1, "y": 0, "beam": 1}]}]
+)
+def test_preflight_guards(invalid):
+    """Reject invalid projects before any native mesh construction."""
+    with pytest.raises(ValueError):
+        momentrt_studio.studio.evaluate(project=dict(PROJECT, **invalid), action="mesh")
+
+
+def test_multi_contact_budget(monkeypatch):
+    """Reject cumulative disjoint regions before entering the native mesher."""
+    sources = [dict(x=x, y=y, radius=0.4, power=1) for x in (-2, 0, 2) for y in (-2, 0, 2)]
+    project = dict(PROJECT, meshType="Tetrahedral", refine="Sources", sources=sources, contactDistance=0.2, contactStep=0.05)
+    monkeypatch.setattr(momentrt_studio.studio.MomentRT.TetrahedralMesh, "from_sample", lambda **kwargs: pytest.fail("Allocated a mesh beyond preflight budget"))
+    with pytest.raises(ValueError, match="contact size"):
+        momentrt_studio.studio.evaluate(project=project, action="mesh")
+
+
+def test_overlapping_negative_radiance():
+    """Reject all negative narrow-angle readings without clipping or aliasing."""
+    contact = dict(x=0, y=0, radius=0.8, couplingIndex=1.4)
+    project = dict(PROJECT, solver="SP3", baseScattering=4, sources=[dict(contact, power=1, na=0.8, efficiency=1)])
+    signed = []
+    for aperture in (0.01, 0.04, 0.07, 0.12):
+        project["detectors"] = [dict(contact, na=aperture)]
+        with pytest.raises(NegativeDetectorPowerError, match="angular moments") as caught:
+            momentrt_studio.studio.evaluate(project=project, action="measure")
+        signed.append(caught.value.power.to("uW").magnitude)
+    assert np.all(np.diff(signed) < 0)

@@ -21,6 +21,19 @@ try:
         page.goto(url)
         page.locator("#filters").get_by_text("Inclusions", exact=True).click()
         page.locator(".model").filter(has_text="Two contrasts").click()
+        page.locator("#sections").get_by_text("Solver", exact=True).click()
+        assert page.input_value("[data-setting=compute] select") == "cpu"
+        assert page.input_value("[data-setting=workers] input") == "6"
+        page.locator(".computeGuide summary").click()
+        assert page.locator(".computeSample").is_visible()
+        page.evaluate("devicesReady")
+        for option in ("metal", "cuda", "auto"):
+            assert page.locator(f"[data-setting=compute] option[value={option}]").evaluate("(entry) => entry.disabled === !supportedDevices.includes(entry.value)"), option
+        if page.evaluate("supportedDevices.includes('auto')"):
+            page.select_option("[data-setting=compute] select", "auto")
+        page.fill("[data-setting=workers] input", "2")
+        page.keyboard.press("Enter")
+        assert page.input_value("[data-setting=workers] input") == "2"
         page.locator("#sections").get_by_text("Inclusions", exact=True).click()
         assert page.input_value("#inclusionShape") == "Sphere"
         page.locator(".objectRow").get_by_text("Inclusion 2").click()
@@ -105,6 +118,50 @@ try:
         assert len(readings) == 2
         assert abs(readings[1]["D1"] / readings[0]["D1"] - 4) < 1e-10
         assert readings[1]["D2"] == readings[0]["D2"]
+        assert not errors, errors
+        page.click("#back")
+        page.locator("#filters").get_by_text("Fibers", exact=True).click()
+        page.locator(".model").filter(has_text="Six around one").click()
+        page.locator("#sections").get_by_text("Sources", exact=True).click()
+        page.locator("summary").filter(has_text="Direction").first.click()
+        page.select_option("[data-setting=beam] select", "1")
+        page.fill("[data-setting=tilt] input", "10")
+        page.keyboard.press("Enter")
+        assert page.input_value("[data-setting=sigma] input") == "5"
+        page.locator("#sections").get_by_text("Mesh", exact=True).click()
+        page.select_option("[data-setting=adapt] select", "Detector")
+        page.fill("[data-setting=maxPasses] input", "3")
+        page.keyboard.press("Enter")
+        page.click("#run")
+        page.wait_for_selector("#state:text-is('Solved')", timeout=95000)
+        page.wait_for_selector(".analysisHeader button:has-text('Convergence')")
+        assert page.evaluate("current.result.convergence.cells.length") == 3
+        page.locator(".analysisTools").get_by_text("Power", exact=True).click()
+        page.locator(".analysisHeader").get_by_text("Matrix", exact=True).click()
+        page.get_by_text("Run matrix", exact=True).click()
+        page.wait_for_function("current.result.matrix?.length === 6", timeout=95000)
+        page.locator("#sections").get_by_text("Sources", exact=True).click()
+        page.fill("[data-setting=tilt] input", "15")
+        page.keyboard.press("Tab")
+        assert page.evaluate("current.result === null")
+        page.locator("#sections").get_by_text("Studies", exact=True).click()
+        page.select_option("#parameter", "power")
+        page.fill("#series", "0.1, 0.2, 0.3")
+        with page.expect_request("**/evaluate"):
+            page.click("#startStudy")
+        page.click("#stopStudy")
+        page.wait_for_function("!current.study.running")
+        assert page.evaluate("current.study.rows.length") < 3
+        page.locator("#sections").get_by_text("Mesh", exact=True).click()
+        page.select_option("[data-setting=adapt] select", "Manual")
+        page.locator("#sections").get_by_text("Studies", exact=True).click()
+        page.select_option("#parameter", "power")
+        page.fill("#series", "0.1, 0.2, 0.3")
+        page.click("#startStudy")
+        page.wait_for_selector("#progress:has-text('1 source batch')", timeout=95000)
+        powers = page.evaluate("current.study.rows.map(row => row.power.D1)")
+        assert len(powers) == 3 and powers[2] > powers[0]
+        assert abs(2 * powers[1] - powers[0] - powers[2]) < 1e-10
         assert not errors, errors
         browser.close()
 finally:

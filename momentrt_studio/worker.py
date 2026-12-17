@@ -3,28 +3,29 @@
 from __future__ import annotations
 import json
 from multiprocessing.connection import Connection
-from typing import Any
 from plotly.utils import PlotlyJSONEncoder
 import momentrt_studio.studio
 
 
-def run_simulation(*, project: dict[str, Any], channel: Connection) -> None:
-    """Stream progress and the serialized solution from an isolated process.
+def run_simulation(*, channel: Connection) -> None:
+    """Process serialized requests on an isolated worker until its parent closes.
 
     Parameters
     ----------
-    project : dict
-        Studio model in millimeters, milliwatts and nanometers.
     channel : Connection
-        Write end of the parent process pipe.
+        Duplex pipe carrying one request at a time and progress or result frames.
     """
     with channel:
-        try:
-            result = momentrt_studio.studio.evaluate(
-                project=project,
-                action="solve",
-                progress=lambda stage: channel.send_bytes(json.dumps({"stage": stage}).encode()),
-            )
-            channel.send_bytes(json.dumps({"result": result}, cls=PlotlyJSONEncoder).encode())
-        except Exception as error:
-            channel.send_bytes(json.dumps({"error": str(error)}).encode())
+        while True:
+            try:
+                request = channel.recv()
+            except EOFError:
+                return
+            try:
+                result = momentrt_studio.studio.evaluate(**request, progress=lambda stage: channel.send_bytes(json.dumps({"stage": stage}).encode()))
+                encoded = json.dumps({"result": result}, cls=PlotlyJSONEncoder).encode()
+                del result
+            except Exception as error:
+                encoded = json.dumps({"error": str(error)}).encode()
+            channel.send_bytes(encoded)
+            del encoded

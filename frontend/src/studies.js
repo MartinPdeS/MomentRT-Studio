@@ -54,32 +54,54 @@ function sweepAxis(key, text, spacing) {
       ).toPrecision(10),
   );
 }
-// A detector's angular stop acts after transport. Reuse its hemispherical
-// reading only within this sweep and only at identical transport settings.
+// Remeasure the same boundary field only at identical transport settings.
 async function measureStudyPoint(model, study, solutions) {
-  if (![study.key, study.secondKey].includes("detectorNA")) return evaluate({ model }, "measure");
+  const axes = [study.key, study.secondKey];
+  if (model.adapt !== "Detector" && axes.some(key => ["power", "efficiency"].includes(key))) {
+    // At fixed geometry the detector signal is linear in each injected power.
+    const reference = physicalModel(model);
+    const factors = reference.sources.map(source => {
+      const factor = source.power * (source.efficiency ?? 1);
+      if (!(factor > 0) || source.efficiency > 1) throw Error("Use positive power and coupling up to 100%.");
+      source.power = 1;
+      if ("efficiency" in source) source.efficiency = 1;
+      return factor;
+    });
+    const key = JSON.stringify(reference);
+    if (!solutions.has(key)) {
+      const batch = await evaluate({ model: reference, controller: study.controller }, "matrix");
+      if (!batch.valid) return batch;
+      solutions.set(key, batch.matrix);
+    }
+    const rows = solutions.get(key);
+    const combine = field => Object.fromEntries(Object.keys(rows[0][field]).map(name =>
+      [name, rows.reduce((sum, row, i) => sum + factors[i] * row[field][name], 0)]));
+    return { valid: true, readings: combine("readings"), energy: combine("energy"), report: "Shared source responses at fixed geometry." };
+  }
+  if (!axes.includes("detectorNA") || model.adapt === "Detector") return evaluate({ model, controller: study.controller }, "measure");
   const index = study.detectors ?? 0;
   const detector = model.detectors[index];
   const { na, couplingIndex } = detector;
   if (!(na > 0 && na <= couplingIndex)) throw Error("Use 0 < detector NA ≤ coupling index.");
   const name = "D" + (index + 1);
   const reference = physicalModel(model);
-  reference.detectors[index].na = couplingIndex;
+  const apertures = study.key === "detectorNA" ? study.x : study.y;
+  reference.detectors[index].na = apertures[0];
   const key = JSON.stringify(reference);
   let baseline = solutions.get(key);
   if (!baseline) {
-    baseline = await evaluate({ model: reference }, "measure");
+    baseline = await evaluate({ model: reference, apertures, controller: study.controller }, "measure", name);
     if (!baseline.valid || !baseline.readings) return baseline;
     solutions.set(key, baseline);
   }
-  const reading = baseline.readings[name] * (na / couplingIndex) ** 2;
+  const reading = baseline.collection[apertures.indexOf(na)];
   const report = baseline.report.replace(
     new RegExp("^Detector " + name + ": [^(]+", "m"),
     "Detector " + name + ": " + reading + " µW ",
   );
   return {
     ...baseline,
-    report: report + "\n" + name + " · Lambertian collection at NA " + na,
+    report: report + "\n" + name + " · collection at NA " + na,
     readings: { ...baseline.readings, [name]: reading },
   };
 }
@@ -206,8 +228,8 @@ function renderStudy() {
   $("progress").textContent =
     study.status ||
     ([key, secondKey].includes("detectorNA")
-      ? "Collection NA changes acceptance only. Studio reuses the field for each fixed model."
-      : [key, secondKey].includes("sourceNA") && current.model.solver === "P1"
+      ? current.model.adapt === "Detector" ? "Adaptive sweeps refine each detector configuration separately." : "Collection NA changes acceptance only. Studio reuses the field for each fixed model."
+      : [key, secondKey].includes("sourceNA") && current.model.solver === "P1" && !current.model.sources[study.sources ?? 0]?.coreIndex
         ? "P1 uses injected power only. Choose SP3 or P3 for a launch NA sweep."
         : "Select a parameter to sweep. Add a second axis for a detector response map.");
   $("runs").replaceChildren();
@@ -403,12 +425,13 @@ $("pauseStudy").onclick = () => {
 $("stopStudy").onclick = () => {
   const s = current.study;
   s.stop = true;
+  s.controller?.abort();
   s.paused = false;
   s.resume?.();
   renderStudy();
 };
 $("saveSweep").onclick = () => {
-  const { resume, ...study } = current.study;
+  const { resume, controller, ...study } = current.study;
   download("study.json", JSON.stringify({ momentrt: 3, model: current.model, study }), "application/json");
 };
 $("loadSweep").onclick = () => $("sweepFile").click();
@@ -480,7 +503,7 @@ $("startStudy").onclick = async () => {
       }
       if (key === "sourceNA") {
         const solvers = s.key === "solver" ? s.x : s.secondKey === "solver" ? s.y : [baseModel.solver];
-        if (solvers.every((solver) => solver === "P1"))
+        if (!item.coreIndex && solvers.every((solver) => solver === "P1"))
           throw Error("P1 uses coupled power only. Select SP3 or P3 to study launch NA.");
       }
     }
@@ -493,6 +516,7 @@ $("startStudy").onclick = async () => {
     return;
   }
   Object.assign(s, { running: true, paused: false, stop: false, rows: [] });
+  s.controller = new AbortController();
   const solutions = new Map();
   const total = s.x.length * s.y.length;
   let elapsed = 0;
@@ -522,6 +546,7 @@ $("startStudy").onclick = async () => {
         } catch (error) {
           result = { report: error.message };
         }
+        if (s.stop || tab.study !== s || !tabs.includes(tab)) return;
         elapsed += performance.now() - start;
         const power = result.readings ?? {},
           coupling = {};
@@ -537,9 +562,12 @@ $("startStudy").onclick = async () => {
       " of " +
       total +
       " runs" +
-      (solutions.size ? " · " + solutions.size + (solutions.size === 1 ? " transport solve" : " transport solves") : "") +
+      (solutions.size ? " · " + solutions.size + (Array.isArray(solutions.values().next().value)
+        ? (solutions.size === 1 ? " source batch" : " source batches")
+        : (solutions.size === 1 ? " transport solve" : " transport solves")) : "") +
       " · Check sampling warnings. View 3D recomputes a selected run.";
     s.running = false;
+    delete s.controller;
     s.resume = null;
     if (current === tab && tab.study === s && tab.group === "Studies") renderStudy();
   }

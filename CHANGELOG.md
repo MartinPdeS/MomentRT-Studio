@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Share transport systems across Matrix columns and reuse fixed-geometry responses in Studies.
+- Add fiber direction, launch profile and interface controls, plus a tilted Gaussian example.
+- Track adaptive mesh convergence across source and detector channels and report stopping conditions.
+- Support cancellation of Matrix and Studies computations and detect available compute backends.
+- Require MomentRT 0.19.x.
+
 ## [0.3.0] - 2026-12-17
 
 - Add fiber launch and collection settings, cone guides and four fiber examples. Studio now requires MomentRT 0.18.x.

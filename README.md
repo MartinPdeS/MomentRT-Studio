@@ -63,7 +63,7 @@ For tetrahedral models, **Section** samples the solved field directly. The 3D di
 
 Open **Fibers** in the gallery. **Six around one** places six launch fibers around a central receiver. Use **Matrix** to compare paths, or try **Collection NA** to see how two receivers with identical footprints accept different fractions of light.
 
-Choose **Optical fiber** under **Sources** or **Detectors** to set core diameter, numerical aperture and coupling index. Launch efficiency sets the fraction of source power injected. P1 uses that power alone. The **Launch cone** example uses SP3 to model the angle dependence and requires MomentRT 0.18 or newer. See [optical fibers](https://github.com/MartinPdeS/MomentRT-Studio/blob/master/docs/index.rst#optical-fibers) for the assumptions.
+Choose **Optical fiber** under **Sources** or **Detectors** to set core diameter, numerical aperture and coupling index. Open **Direction & interface** for tilt, Fresnel loss and launch profiles. Try **Tilted Gaussian** in P3 and reverse the azimuth to swap the stronger detector. Near-source power can differ substantially from Monte Carlo. Studio 0.4 requires MomentRT 0.19.x. GPU options require a device-enabled OptiFEM build. See [optical fibers](https://github.com/MartinPdeS/MomentRT-Studio/blob/master/docs/index.rst#optical-fibers) for the assumptions.
 
 ## Take the experiment with you
 
@@ -77,7 +77,7 @@ See the [Studio guide](https://github.com/MartinPdeS/MomentRT-Studio/blob/master
 ## Development
 
 ~~~sh
-python -m pip install -e ".[test,docs]"
+python -m pip install -e ../MomentRT -e ".[test,docs]"
 python -m pytest
 python -m sphinx -W -b html docs build/docs
 python -m playwright install chromium

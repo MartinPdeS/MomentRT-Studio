@@ -22,6 +22,10 @@ def test_local_routes() -> None:
                 assert response.headers.get_content_type() == mime
                 assert response.read()
 
+            connection.request("GET", "/backends.json")
+            devices = json.loads(connection.getresponse().read())
+            assert {"cpu", "direct"} <= set(devices)
+            assert len(devices) == len(set(devices))
             connection.request("GET", "/contacts.py")
             response = connection.getresponse()
             assert response.status == 200

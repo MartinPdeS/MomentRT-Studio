@@ -6,12 +6,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import inspect
 import json
 import multiprocessing
+from multiprocessing.connection import Connection
 from typing import Any
 from pathlib import Path
 from threading import Lock
 import webbrowser
 from plotly.utils import PlotlyJSONEncoder
 from plotly.offline import get_plotlyjs
+import OptiFEM
 import momentrt_studio.contacts
 import momentrt_studio.studio
 import momentrt_studio.worker
@@ -26,6 +28,10 @@ class StudioHandler(BaseHTTPRequestHandler):
         "/logo-light.svg": ("image/svg+xml", "logo-light.svg"),
         "/radiance.svg": ("image/svg+xml", "radiance.svg"),
         "/studio.css": ("text/css", "studio.css"),
+        "/project-state.js": ("text/javascript", "project-state.js"),
+        "/simulation-api.js": ("text/javascript", "simulation-api.js"),
+        "/sections.js": ("text/javascript", "sections.js"),
+        "/matrix.js": ("text/javascript", "matrix.js"),
         "/studio.js": ("text/javascript", "studio.js"),
         "/studies.js": ("text/javascript", "studies.js"),
         "/fibers.js": ("text/javascript", "fibers.js"),
@@ -33,6 +39,26 @@ class StudioHandler(BaseHTTPRequestHandler):
         "/viewport.js": ("text/javascript", "viewport.js"),
     }
     computation = Lock()
+    worker = None
+    channel: Connection | None = None
+    completed = 0
+
+    @classmethod
+    def close_worker(cls) -> None:
+        """Release native allocations and stop interrupted transport jobs."""
+        if cls.channel is not None:
+            cls.channel.close()
+            cls.channel = None
+        if cls.worker is not None:
+            if cls.worker.is_alive():
+                cls.worker.terminate()
+            cls.worker.join(timeout=2)
+            if cls.worker.is_alive():
+                cls.worker.kill()
+                cls.worker.join()
+            cls.worker.close()
+            cls.worker = None
+        cls.completed = 0
 
     def respond(self, *, payload: bytes, mime: str, status: int = 200) -> None:
         """Write a response with explicit content length.
@@ -55,7 +81,12 @@ class StudioHandler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         """Serve the editor and local Plotly runtime."""
-        if self.path == "/contacts.py":
+        if self.path == "/backends.json":
+            devices = ["cpu", "direct"]
+            if hasattr(OptiFEM, "available_backends"):
+                devices.extend(["auto", *(name for name in OptiFEM.available_backends() if name != "cpu")])
+            self.respond(payload=json.dumps(devices).encode(), mime="application/json")
+        elif self.path == "/contacts.py":
             # The standalone export embeds the same constructors as the solver.
             self.respond(payload=inspect.getsource(momentrt_studio.contacts.build_contacts).encode(), mime="text/plain")
         elif self.path == "/plotly.js":
@@ -66,49 +97,43 @@ class StudioHandler(BaseHTTPRequestHandler):
         else:
             self.send_error(404)
 
-    def stream_solution(self, *, project: dict[str, Any]) -> None:
-        """End the isolated solve when the browser closes its response.
+    def stream_solution(self, *, request: dict[str, Any]) -> None:
+        """Stream a cancellable computation using the server's serialized worker.
 
         Parameters
         ----------
-        project : dict
-            Validated request body model, checked numerically in the worker.
+        request : dict
+            Whitelisted evaluation arguments in Studio units.
         """
         self.send_response(200)
         self.send_header("Content-Type", "application/x-ndjson")
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
-        context = multiprocessing.get_context("spawn")
-        reader, writer = context.Pipe(duplex=False)
-        with reader, writer:
-            worker = context.Process(target=momentrt_studio.worker.run_simulation, kwargs={"project": project, "channel": writer}, daemon=True)
-            worker.start()
-            writer.close()
-            try:
-                while True:
-                    # Heartbeats detect a cancelled browser request even in a native solver call.
-                    message = reader.recv_bytes() if reader.poll(0.25) else b""
-                    self.wfile.write(message + b"\n")
-            except (EOFError, ConnectionError):
-                pass
-            finally:
-                if worker.is_alive():
-                    worker.terminate()
-                worker.join(timeout=2)
-                if worker.is_alive():
-                    worker.kill()
-                    worker.join()
-                worker.close()
+        cls = type(self)
+        try:
+            if cls.worker is None or not cls.worker.is_alive() or cls.completed >= 24:
+                cls.close_worker()
+                context = multiprocessing.get_context("spawn")
+                cls.channel, child = context.Pipe()
+                with child:
+                    cls.worker = context.Process(target=momentrt_studio.worker.run_simulation, kwargs={"channel": child}, daemon=True)
+                    cls.worker.start()
+            assert cls.channel is not None
+            cls.channel.send(request)
+            while True:
+                # A disconnected client interrupts native work on the next heartbeat.
+                frame = cls.channel.recv_bytes() if cls.channel.poll(0.25) else b""
+                self.wfile.write(frame + b"\n")
+                if frame and not frame.startswith(b'{"stage":'):
+                    cls.completed += 1
+                    return
+        except (EOFError, OSError):
+            cls.close_worker()
 
     def do_POST(self) -> None:
         """Accept only same-origin JSON simulation requests."""
         host = f"127.0.0.1:{self.connection.getsockname()[1]}"
-        if (
-            self.path != "/evaluate"
-            or self.headers.get("Host") != host
-            or self.headers.get("Origin") != "http://" + host
-            or self.headers.get_content_type() != "application/json"
-        ):
+        if self.path != "/evaluate" or self.headers.get("Host") != host or self.headers.get("Origin") != "http://" + host or self.headers.get_content_type() != "application/json":
             self.send_error(403)
             return
         try:
@@ -116,17 +141,19 @@ class StudioHandler(BaseHTTPRequestHandler):
             if not 0 < length <= 32768:
                 raise ValueError("Invalid project size.")
             request = json.loads(self.rfile.read(length))
+            arguments = dict(
+                project=request["project"],
+                action=request["action"],
+                detector=request.get("detector", "D1"),
+                active_source=request.get("activeSource"),
+                apertures=request.get("apertures"),
+                reference=request.get("reference", False),
+            )
             with self.computation:
-                if request.get("stream") is True and request["action"] == "solve":
-                    self.stream_solution(project=request["project"])
+                if request.get("stream") is True and request["action"] in ("solve", "matrix", "measure", "sensitivity"):
+                    self.stream_solution(request=arguments)
                     return
-                result = momentrt_studio.studio.evaluate(
-                    project=request["project"],
-                    action=request["action"],
-                    detector=request.get("detector", "D1"),
-                    active_source=request.get("activeSource"),
-                    reference=request.get("reference", False),
-                )
+                result = momentrt_studio.studio.evaluate(**arguments)
                 payload = json.dumps(result, cls=PlotlyJSONEncoder).encode()
         except Exception as error:
             self.respond(payload=json.dumps({"error": str(error)}).encode(), mime="application/json", status=400)
@@ -149,3 +176,5 @@ def main() -> None:
             server.serve_forever()
         except KeyboardInterrupt:
             pass
+        finally:
+            StudioHandler.close_worker()
