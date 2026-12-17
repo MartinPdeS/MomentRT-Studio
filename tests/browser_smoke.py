@@ -1,0 +1,64 @@
+"""Open the installed editor and solve a contact model on a free loopback port."""
+
+from __future__ import annotations
+import subprocess
+import sys
+from playwright.sync_api import sync_playwright
+
+server = subprocess.Popen(
+    [sys.executable, "-m", "momentrt_studio", "--port", "0", "--no-browser"],
+    stdout=subprocess.PIPE,
+    text=True,
+)
+try:
+    url = server.stdout.readline().strip().removeprefix("MomentRT Studio at ")
+    assert url.startswith("http://127.0.0.1:"), url
+    with sync_playwright() as runtime:
+        browser = runtime.chromium.launch(args=["--enable-unsafe-swiftshader"])
+        page = browser.new_page()
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.goto(url)
+        page.locator("#filters").get_by_text("Inclusions", exact=True).click()
+        page.locator(".model").filter(has_text="Two contrasts").click()
+        page.locator("#sections").get_by_text("Inclusions", exact=True).click()
+        assert page.input_value("#inclusionShape") == "Sphere"
+        page.locator(".objectRow").get_by_text("Inclusion 2").click()
+        assert page.input_value("#inclusionShape") == "Box"
+        page.select_option("#inclusionShape", "Sphere")
+        assert page.locator("[data-setting=radius] input").input_value() == "0.55"
+        page.click("#undo")
+        assert page.input_value("#inclusionShape") == "Box"
+        page.locator("#run").click()
+        page.wait_for_selector("#state:text-is('Solved')", timeout=95000)
+        page.locator("#sceneButton").click()
+        assert page.get_by_role("checkbox", name="Inclusion 1").is_checked()
+        assert page.get_by_role("checkbox", name="Inclusion 2").is_checked()
+        page.keyboard.press("Escape")
+        page.locator("#dashboard nav").get_by_text("Section", exact=True).click()
+        page.select_option('[aria-label="Section plane"]', label="XZ")
+        page.wait_for_function(
+            """() => {
+                const shapes = document.getElementById("profile")?.layout?.shapes ?? [];
+                return ["circle", "rect"].every(type => shapes.some(shape => shape.type === type));
+            }"""
+        )
+        assert not errors, errors
+        print(page.locator("#statusbar").inner_text())
+        for warning in page.locator(".resultChecks .warning").all_text_contents():
+            print(warning)
+        page.click("#back")
+        page.locator(".model").filter(has_text="Layered target").first.click()
+        page.click("#run")
+        page.wait_for_selector("#state:text-is('Solved')", timeout=95000)
+        for control, title in [("layerEffect", "Layer effect"), ("contrast", "Inclusion effect"), ("layerEffect", "Layer effect")]:
+            page.click("#" + control)
+            page.wait_for_selector(f'#contrastSummary h5:has-text("{title}")', timeout=95000)
+            assert "Change" in page.inner_text(".coupling")
+        page.locator("#contrastSummary button").first.click()
+        assert page.input_value('[aria-label="Section plane"]') == "2"
+        assert not errors, errors
+        browser.close()
+finally:
+    server.terminate()
+    server.wait(timeout=10)

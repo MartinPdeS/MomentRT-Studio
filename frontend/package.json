@@ -1,0 +1,8 @@
+{
+  "name": "momentrt-studio",
+  "private": true,
+  "scripts": {
+    "test": "node check.mjs",
+    "build": "node build.mjs"
+  }
+}
