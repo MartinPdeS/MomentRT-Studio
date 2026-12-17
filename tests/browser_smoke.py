@@ -5,6 +5,10 @@ import subprocess
 import sys
 from playwright.sync_api import sync_playwright
 
+# Windows runners can redirect stdout through CP1252, which cannot encode
+# the status bar's warning symbol. Keep the captured diagnostics in UTF-8.
+sys.stdout.reconfigure(encoding="utf-8")
+
 server = subprocess.Popen(
     [sys.executable, "-m", "momentrt_studio", "--port", "0", "--no-browser"],
     stdout=subprocess.PIPE,
