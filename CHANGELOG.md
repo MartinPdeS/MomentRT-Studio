@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-17
+
 - Add fiber launch and collection settings, cone guides and four fiber examples. Studio now requires MomentRT 0.18.x.
 - Sweep launch NA, collection NA and coupling efficiency. Reuse the transport solution when only detector acceptance changes.
 - Add Extra Fine mesh presets and direct section sampling up to 481 points per axis. Raise the P3 mesh limit to 3,500 nodes.
@@ -19,6 +21,7 @@
 - Add axis-aligned box inclusions and eight examples for comparing orientation, depth, material contrast and contact layouts.
 - Compare layer contrast against the background material with the same fitted mesh and inclusions.
 
-[Unreleased]: https://github.com/MartinPdeS/MomentRT-Studio/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/MartinPdeS/MomentRT-Studio/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/MartinPdeS/MomentRT-Studio/releases/tag/v0.3.0
 [0.2.1]: https://github.com/MartinPdeS/MomentRT-Studio/releases/tag/v0.2.1
 [0.2.0]: https://github.com/MartinPdeS/MomentRT-Studio/releases/tag/v0.2.0
