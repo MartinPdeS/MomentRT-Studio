@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+message: "If you use MomentRT Studio in your research, please cite the software version you used."
+title: "MomentRT Studio"
+type: software
+authors:
+  - family-names: "Poinsinet de Sivry-Houle"
+    given-names: "Martin"
+    orcid: "https://orcid.org/0000-0002-3637-7673"
+abstract: >
+  MomentRT Studio is a local browser application for designing optical
+  experiments, simulating light transport with MomentRT and visualizing
+  fluence and detector readings.
+license: MIT
+repository-code: "https://github.com/MartinPdeS/MomentRT-Studio"
+keywords:
+  - light transport
+  - computational optics
+  - radiative transfer
+  - scientific visualization
+version: "0.4.0"
+date-released: 2026-12-18

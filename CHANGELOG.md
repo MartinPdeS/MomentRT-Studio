@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Document the browser workflow in the generated README and add software citation metadata.
+- Check bundled browser assets against the frontend sources and separate CI checks.
+- Write browser smoke test diagnostics in UTF-8 on Windows.
+
 ## [0.4.0] - 2026-12-18
 
 - Share transport systems across Matrix columns and reuse fixed-geometry responses in Studies.

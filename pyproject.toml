@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "MomentRT-Studio"
 version = "0.4.0"
 description = "Local browser workspace for light transport simulations with MomentRT"
-readme = "README.md"
+readme = "README.rst"
 requires-python = ">=3.12"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -21,8 +21,9 @@ dependencies = [
 MomentRT-Studio = "momentrt_studio.server:main"
 
 [project.optional-dependencies]
-testing = ["pytest>=8"]
-release = ["martinpdes-maintenance==0.2.5"]
+testing = ["pytest>=8", "pytest-cov>=5"]
+dev = ["ruff>=0.11.2", "flake8>=7", "pre-commit>=4", "build>=1", "twine>=6"]
+release = ["martinpdes-maintenance==0.2.9"]
 test = ["pytest>=8", "playwright>=1.45"]
 docs = ["sphinx>=8"]
 
@@ -36,13 +37,16 @@ version-file = "momentrt_studio/_version.py"
 version-method = "literal"
 conda-recipe = "conda.recipe/meta.yaml"
 changelog = "CHANGELOG.md"
+citation = "CITATION.cff"
+zenodo = ".zenodo.json"
 repository = "MartinPdeS/MomentRT-Studio"
 
 [tool.setuptools]
+include-package-data = false
 packages = ["momentrt_studio"]
 
 [tool.setuptools.package-data]
 momentrt_studio = ["assets/*"]
 
-[tool.pytest.ini_options]
-testpaths = ["tests"]
+[dependency-groups]
+readme = ["martinpdes-maintenance==0.2.9"]

@@ -14,3 +14,13 @@ for (const name of files.filter((file) => file.endsWith(".js"))) {
   new Script(readFileSync(new URL(name, source), "utf8"), { filename: name });
   assert(html.includes('src="/' + name + '"'), "Unreferenced script " + name);
 }
+
+if (process.argv.includes("--assets")) {
+  const assets = new URL("../momentrt_studio/assets/", import.meta.url);
+  const expected = ["index.html", ...files.filter((name) => /\.(js|css|svg)$/.test(name))];
+  assert.deepEqual(readdirSync(assets).sort(), expected.sort(), "Unexpected or missing bundled assets");
+  for (const name of expected) {
+    const original = new URL(name, name === "index.html" ? import.meta.url : source);
+    assert(readFileSync(original).equals(readFileSync(new URL(name, assets))), "Run npm run build to update " + name);
+  }
+}

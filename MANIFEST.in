@@ -5,3 +5,6 @@ recursive-include docs *.rst *.py
 recursive-include tests *.py
 recursive-include tools *.py
 include conda.recipe/meta.yaml
+include README.rst readme.yml CITATION.cff .zenodo.json CONTRIBUTING.md
+include pytest.ini .coveragerc ruff.toml .flake8 makefile
+recursive-include docs/images *.png
