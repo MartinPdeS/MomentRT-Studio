@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-23
+
 - Document the browser workflow in the generated README and add software citation metadata.
 - Check bundled browser assets against the frontend sources and separate CI checks.
 - Write browser smoke test diagnostics in UTF-8 on Windows.
@@ -33,7 +35,8 @@
 - Add axis-aligned box inclusions and eight examples for comparing orientation, depth, material contrast and contact layouts.
 - Compare layer contrast against the background material with the same fitted mesh and inclusions.
 
-[Unreleased]: https://github.com/MartinPdeS/MomentRT-Studio/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/MartinPdeS/MomentRT-Studio/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/MartinPdeS/MomentRT-Studio/releases/tag/v0.4.1
 [0.4.0]: https://github.com/MartinPdeS/MomentRT-Studio/releases/tag/v0.4.0
 [0.3.0]: https://github.com/MartinPdeS/MomentRT-Studio/releases/tag/v0.3.0
 [0.2.1]: https://github.com/MartinPdeS/MomentRT-Studio/releases/tag/v0.2.1
