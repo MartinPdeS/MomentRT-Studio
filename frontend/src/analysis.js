@@ -16,28 +16,25 @@ function resultWarnings(report = "") {
 }
 function statusLine() {
   const { model, plots, result } = current;
+  $("simulationStatus").classList.toggle("busy", !!current.busy);
   const stats = plots.stats;
-  const metrics = [model.solver, model.meshType];
-  if (stats) metrics.push(stats.nodes.toLocaleString() + " nodes", stats.elements.toLocaleString() + " tetrahedra");
-  if (result?.compute) metrics.push(result.compute);
-  if (result?.solveSeconds != null) metrics.push(result.solveSeconds.toFixed(3) + " s");
-  if (result?.linearResidual != null) metrics.push("Linear residual " + result.linearResidual.toExponential(2));
-  if (result?.energy?.incoming_power > 0)
-    metrics.push(
-      "Energy error " +
-        ((100 * Math.abs(result.energy.residual_power)) / result.energy.incoming_power).toPrecision(3) +
-        "%",
-    );
+  $("nodeCount").textContent = (stats?.nodes.toLocaleString("en-US") ?? "—") + " nodes";
+  $("cellCount").textContent = (stats?.elements.toLocaleString("en-US") ?? "—") + " tetrahedra";
+  $("modelName").textContent = model.solver + " · " + model.sample;
   const count = resultWarnings(result?.report).length;
-  if (count) metrics.push("⚠ " + count + (count === 1 ? " warning" : " warnings"));
-  $("diagnostics").textContent = metrics.join("    ·    ");
+  $("diagnostics").textContent = count ? "⚠ " + count + (count===1 ? " warning" : " warnings") : "Diagnostics";
+  $("diagnostics").hidden = !result;
   $("diagnostics").disabled = !result;
   $("previous").hidden = !current.previous || !!result?.grid;
 }
 $("closeReport").onclick = () => $("reportDialog").close();
 $("diagnostics").onclick = () => {
   $("reportTitle").textContent = "Solver diagnostics";
-  $("reportBody").textContent = current.result.report;
+  const result = current.result;
+  $("reportBody").textContent = [result.compute, result.solveSeconds != null && result.solveSeconds.toFixed(3) + " s",
+    result.linearResidual != null && "Linear residual " + result.linearResidual.toExponential(2),
+    result.energy?.incoming_power > 0 && "Energy error " + (100*Math.abs(result.energy.residual_power)/result.energy.incoming_power).toPrecision(3) + "%",
+    result.report].filter(Boolean).join("\n");
   $("downloadCode").hidden = true;
   $("reportDialog").showModal();
 };
@@ -254,11 +251,10 @@ function plotAnalysis(box, key) {
         const label = document.createElement("label");
         label.textContent = name;
         const input = document.createElement("input");
-        input.type = "number";
-        input.step = "any";
+        input.inputMode = "decimal";
         input.value = coordinates[i];
         input.onchange = () => {
-          if (Number.isFinite(input.valueAsNumber)) coordinates[i] = input.valueAsNumber;
+          if (input.value.trim() && Number.isFinite(+input.value)) coordinates[i] = +input.value;
           dashboard();
         };
         label.append(quantityInput(input, "mm"));
@@ -445,10 +441,7 @@ function geometryTools(fields, type, index) {
   section.open = !!tab.arranging;
   section.ontoggle = () => (tab.arranging = section.open);
   section.innerHTML =
-    '<summary>Arrange & align</summary><div class="tools"></div><label>Snap<select><option>Off</option><option>Axes & contacts</option><option>Grid</option></select></label>';
-  const snap = section.querySelector("select");
-  snap.value = tab.snap ?? "Off";
-  snap.onchange = () => (tab.snap = snap.value);
+    '<summary>Arrange & align</summary><div class="tools"></div>';
   const picked = tab.selectedType === type ? tab.selected : new Set();
   tab.selectedType = type;
   tab.selected = picked;
@@ -488,7 +481,7 @@ function geometryTools(fields, type, index) {
   if (type === "detectors") {
     section.insertAdjacentHTML(
       "beforeend",
-      '<label>Pattern<select id="pattern"><option>Circle</option><option>Rectangle</option></select></label><label>Count<input id="count" type="number" value="4" min="2" max="16"></label><label>Radius / pitch<span class="quantity"><input type="number" id="pitch" step=".1" value="1.8"><span>mm</span></span></label><p>Replace the selected detector with an array centered at x = y = 0.</p>',
+      '<label>Pattern<select id="pattern"><option>Circle</option><option>Rectangle</option></select></label><label>Count<input id="count" type="number" value="4" min="2" max="16"></label><label>Radius / pitch<span class="quantity"><input inputmode="decimal" id="pitch" value="1.8"><span>mm</span></span></label><p>Replace the selected detector with an array centered at x = y = 0.</p>',
     );
     button(section, "Create array", () => {
       const n = +$("count").value,

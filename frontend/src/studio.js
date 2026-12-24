@@ -112,7 +112,7 @@ const examples = [
   [
     "Deep banana",
     "Sensitivity",
-    "Run, then choose Absorption sensitivity and Front to see the sensitivity at 5 mm separation.",
+    "Run, then choose Absorption sensitivity and click Y on the view cube to see the sensitivity at 5 mm separation.",
     {
       width: 8,
       depth: 5,
@@ -653,6 +653,10 @@ function select(type, index = 0, changeView = true, view = "system") {
   current.drawLine = false;
   current.lineStart = null;
   scene.marker = null;
+  if (!types[type] || current.selection !== type || current.index !== index) {
+    current.tool = "move";
+    current.measurePoints = [];
+  }
   current.group = types[type] || type;
   current.selection = types[type] ? type : null;
   current.index = index;
@@ -773,8 +777,7 @@ function meshSummary() {
   if (!stats) return;
   panel.insertAdjacentHTML(
     "beforeend",
-    `<div class="metrics"><div>Nodes<b>${stats.nodes.toLocaleString()}</b></div><div>Tetrahedra<b>${stats.elements.toLocaleString()}</b></div></div>
- <div class="nodeLimit" tabindex="0" data-info="nodeLimit"><span>${solver} node limit</span><span>${limit.toLocaleString()}</span>
+    `<div class="nodeLimit" tabindex="0" data-info="nodeLimit"><span>${solver} node limit</span><span>${limit.toLocaleString()}</span>
  <progress value="${stats.nodes}" max="${limit}" aria-label="Nodes used"></progress></div>
  <dl><dt>Edge range</dt><dd>${+stats.edgeMin.toPrecision(3)} – ${+stats.edgeMax.toPrecision(3)} mm</dd>
  <dt>Mesh volume</dt><dd>${+stats.volume.toPrecision(6)} mm³</dd></dl>
@@ -833,6 +836,14 @@ function render() {
     type = current.selection,
     idx = current.index;
   const target = type ? model[type][idx] : model;
+  $("modelTools").hidden = !["Sample","Source","Detector","Inclusion"].includes(group);
+  $("snapping").value = current.snap ?? "Off";
+  $("gridSwitch").setAttribute("aria-pressed", String(!!current.grid));
+  $("frameSwitch").setAttribute("aria-pressed", String(current.frame !== false));
+  for (const control of $("modelTools").querySelectorAll("[data-tool]")) {
+    control.setAttribute("aria-pressed", String(control.dataset.tool === (current.tool ?? "move")));
+    control.disabled = busy && control.dataset.tool !== "measure";
+  }
   const sections = $("sections");
   sections.replaceChildren();
   for (const key of ["Sample", "sources", "detectors", "spheres", "Mesh", "Solver", "Results", "Studies"]) {
@@ -860,6 +871,7 @@ function render() {
   $("study").hidden = $("studyControls").hidden = !studying;
   $("fields").hidden = $("run").hidden = $("check").hidden = studying;
   if (studying) {
+    $("heading").parentElement.hidden = false;
     $("heading").textContent = "Parameter study";
     $("visibility").hidden = true;
     renderStudy();
@@ -904,6 +916,7 @@ function render() {
     Results: result?.grid ? "Detector coupling" : "Validation report",
   };
   $("heading").textContent = type ? group + " properties" : headings[group];
+  $("heading").parentElement.hidden = !!type;
   const visibility = $("visibility");
   visibility.hidden = group !== "Sample";
   if (!visibility.hidden) {
@@ -1000,6 +1013,24 @@ function render() {
   const contact = type === "sources" || type === "detectors";
   const fiber = contact && Object.hasOwn(target, "na");
   if (contact) contactPicker(fields, target, type, current);
+  if (group==="Solver") {
+    const equations = {
+      P1: ["Diffusion","−∇·(D∇Φ) + μₐΦ = 0","D = 1 / [3(μₐ + μₛ′)]"],
+      SP3: ["Two coupled moments","Φ = u − ⅔ v","J = −D₁∇u"],
+      P3: ["16 angular moments","L ≈ Σ cℓₘ Yℓₘ  (ℓ = 0…3)","Φ = √(4π) c₀₀"]
+    };
+    const [title,equation,relation] = equations[model.solver];
+    const card = document.createElement("section");
+    card.className = "transportEquation";
+    card.dataset.info = "transportEquation";
+    card.tabIndex = 0;
+    for (const [tag,text] of [["strong",title],["div",equation],["div",relation]]) {
+      const line=document.createElement(tag);
+      line.textContent=text;
+      card.append(line);
+    }
+    fields.append(card);
+  }
   const names = type ? [...(type === "sources" ? ["wavelength"] : []), ...objectKeys(type, target)] : groups[group][1];
   let sampleLibrary;
   const optical = inclusion ? document.createElement("section") : null;
@@ -1024,7 +1055,7 @@ function render() {
       }
       edited();
     };
-    fields.append(optical, geometry);
+    fields.append(geometry, optical);
   }
   if ((group === "Sample" && !skin) || inclusion) {
     const library = optical ?? document.createElement("details");
@@ -1124,10 +1155,7 @@ function render() {
           const [step, contactStep] = sizes[i];
           const pick = button(presets, name, () => {
             if (i === selected || current.busy) return;
-            remember();
-            model.step = step;
-            if (local) model.contactStep = contactStep;
-            edited();
+            previewSizing(local ? {step,contactStep} : {step});
           });
           pick.setAttribute("aria-pressed", String(i === selected));
           pick.disabled = !!busy;
@@ -1167,8 +1195,8 @@ function render() {
       input.add(entry);
     }
     else if (key !== "name") {
-      input.type = "number";
-      input.step = "any";
+      input.type = key === "workers" ? "number" : "text";
+      input.inputMode = "decimal";
       if (key === "workers") Object.assign(input, { min: "1", max: "64", step: "1" });
     }
     const scale = fiber && key === "radius" ? 2 : key === "efficiency" ? 100 : 1;
@@ -1181,7 +1209,7 @@ function render() {
       label.dataset.setting = "launchedPower";
     }
     const displayed = scale === 1 ? property[key] : +(scale * property[key]).toPrecision(12);
-    input.value = displayed;
+    input.value = typeof displayed === "number" ? +displayed.toPrecision(14) : displayed;
     if (key === "name") input.maxLength = 80;
     input.onkeydown = (event) => {
       if (event.key === "Enter") input.blur();
@@ -1193,12 +1221,24 @@ function render() {
         notify("Enter a valid value");
         return;
       }
-      const value = input.type === "number" ? input.valueAsNumber / scale : key === "monitor" ? Number(input.value) : input.value.trim();
+      const value = input.inputMode === "decimal" || key==="monitor" ? Number(input.value) / scale : input.value.trim();
+      if (typeof value === "number" && (!Number.isFinite(value) || !/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(input.value.trim()))) {
+        input.value = displayed;
+        notify("Use a decimal point for numbers.");
+        return;
+      }
       const error = fiber && fiberSettingError(key, value, target);
       if (error) {
         input.value = displayed;
         notify(error);
         return;
+      }
+      if (group==="Mesh" && ["step","contactStep","contactDistance","refine"].includes(key)) {
+        if (key==="contactStep" && value>model.step) {
+          input.value=displayed;
+          return notify("Contact spacing must be no larger than global spacing.");
+        }
+        return previewSizing({[key]:value});
       }
       remember();
       property[key] = value;
@@ -1211,17 +1251,22 @@ function render() {
       }
       edited();
     };
-    if (group === "Mesh" && key === "displayStep") {
-      const details = document.createElement("details");
-      const tab = current;
-      details.open = !!tab.displayGridOpen;
-      details.ontoggle = () => {
-        if (details.isConnected) tab.displayGridOpen = details.open;
-      };
-      details.innerHTML = "<summary>Display grid</summary>";
-      label.append(quantityInput(input, inputUnits[key]));
-      details.append(label);
-      fields.append(details);
+    if (key==="displayStep") fields.insertAdjacentHTML("beforeend","<h5>Display grid</h5>");
+    if (key==="contactStep") {
+      const row=document.createElement("span");
+      row.className="localSizing";
+      for (const sign of [-1,1]) {
+        const value = +Math.min(model.step,Math.max(.01,model.contactStep * 1.4**(-sign))).toPrecision(6);
+        const control=button(row,sign===1?"+":"−",event=>{
+          event.preventDefault();
+          previewSizing({contactStep:value});
+        });
+        control.setAttribute("aria-label",sign===1?"More contact refinement":"Less contact refinement");
+        control.disabled=busy || value===model.contactStep;
+        if (sign===-1) row.append(quantityInput(input,"mm"));
+      }
+      label.append(row);
+      fields.append(label);
     } else if (inclusion) {
       const coefficient = key === "absorption" || key === "scattering";
       label.textContent = {
@@ -1262,6 +1307,27 @@ function render() {
         const label = geometry.querySelector('[data-setting="' + key + '"]');
         sizes.append(label);
       }
+    }
+    if (inclusion && target.sizeX !== undefined) {
+      const extend = document.createElement("details");
+      extend.innerHTML = '<summary>Extend end face</summary><label>Distance<span class="quantity"><input aria-label="Extension distance" inputmode="decimal"><span>mm</span></span></label><div class="tools"></div>';
+      const distance = extend.querySelector("input");
+      distance.value = +(target.sizeZ/10).toPrecision(12);
+      for (const sign of [-1,1]) {
+        const control = button(extend.querySelector(".tools"), sign===1 ? "Deeper +Z" : "Shallower −Z", () => {
+          const value = Number(distance.value);
+          const edge = target.z + sign * (target.sizeZ/2 + value);
+          if (!Number.isFinite(value) || value<=0 || edge<0 || edge>model.depth)
+            return notify("Choose a positive extension within the sample.");
+          remember();
+          target.z = +(target.z + sign*value/2).toPrecision(12);
+          target.sizeZ = +(target.sizeZ + value).toPrecision(12);
+          edited();
+        });
+        control.disabled = busy;
+        control.dataset.info = "extension";
+      }
+      geometry.append(extend);
     }
     if (!inclusion) coordinates.insertAdjacentHTML("beforebegin", "<h5>Position</h5>");
     if (fiber) fiberSummary(fields, target, type, model.solver);
@@ -1426,8 +1492,6 @@ function render() {
       }
       const stats = document.createElement("dl");
       for (const [name, value] of [
-        ["FEM nodes", result.mesh.stats.nodes.toLocaleString()],
-        ["Tetrahedra", result.mesh.stats.elements.toLocaleString()],
         [grid.interpolated ? "Interpolated grid" : "Grid", grid.shape.join(" × ")],
         ["Assembly", result.performance?.assembly_seconds != null ? (1000 * result.performance.assembly_seconds).toFixed(2) + " ms" : null],
         ["Solver setup", result.performance?.setup_seconds != null ? (1000 * result.performance.setup_seconds).toFixed(2) + " ms" : null],
@@ -1445,7 +1509,7 @@ function render() {
         stats.append(key, reading);
       }
       checks.append(stats);
-      button(checks, "Full diagnostics", () => $("diagnostics").click());
+
       fields.append(checks);
     } else {
       const report = document.createElement("pre");
@@ -1484,7 +1548,7 @@ function render() {
 </div>`;
       fields.append(guide);
     }
-    if ((skin && group === "Sample") || group === "Solver") fields.append(note);
+    if (skin && group==="Sample") fields.append(note);
   }
   dashboard();
 }
@@ -1617,7 +1681,7 @@ async function display(view) {
   scene.unpair();
   $("meshViewport").hidden = true;
   $("perspective").hidden = false;
-  $("iso").textContent = "3D";
+  $("views").prepend($("camera"));
   if (tab.group === "Studies") return;
   $("meshViews").hidden = view !== "mesh";
   $("meshFace").setAttribute("aria-pressed", String(!!tab.topMesh));
@@ -1773,7 +1837,7 @@ async function display(view) {
         meshDisplay.show(renderer, tab);
         $("camera").hidden = false;
         $("perspective").hidden = true;
-        $("iso").textContent = "Iso";
+        $("meshViewport").prepend($("camera"));
         $("message").textContent = "";
         return;
       } catch (error) {
@@ -2037,7 +2101,7 @@ $("fieldDisplay").onchange = () => {
   display(tab.view);
 };
 $("isoValue").oninput = () => {
-  const value = $("isoValue").valueAsNumber;
+  const value = $("isoValue").value.trim() ? Number($("isoValue").value) : NaN;
   current.threshold = Number.isFinite(value) ? value : null;
   (current.thresholds ??= {})[current.view] = current.threshold;
   scene.draw();
@@ -2174,11 +2238,21 @@ const grip = document.querySelector(".grip");
 grip.onpointerdown = (e) => grip.setPointerCapture(e.pointerId);
 grip.onpointermove = (e) => {
   if (!grip.hasPointerCapture(e.pointerId)) return;
-  const width = Math.min(innerWidth * 0.4, Math.max(260, e.clientX));
+  const width = Math.min(innerWidth * 0.4, Math.max(270, innerWidth - e.clientX));
   $("workspace").style.setProperty("--inspector-width", width + "px");
 };
 // Resolve controls at event time because switching sections rebuilds the inspector.
 const infoDescriptions = {
+  transportEquation: "Sources inject light through the top boundary. Φ is fluence rate, J is flux and L is radiance. SP3 solves two fields. P3 retains spherical harmonics through degree three.",
+  Move: "Drag an object or an axis handle to move it. Shift-click to select several objects of the same kind.",
+  Scale: "Drag a size handle. Command-click or Ctrl-click an object to switch directly to scaling.",
+  Measure: "Select two object centers for distance. Add a third for angle and area. Escape ends measurement.",
+  snapping: "Align to the central axes and contact centers or snap to multiples of the global mesh step.",
+  frameSwitch: "Show or hide the outline of the sample domain.",
+  captureView: "Save the current 3D canvas as a PNG without the controls.",
+  sideView: "Look along the X axis.",
+  gridSwitch: "Show the coordinate axes and the sample surface grid.",
+  extension: "Move one face of the box and keep the opposite face fixed. Positive Z increases depth.",
   inclusionShape:
     "Choose a sphere or axis-aligned box. A box starts with the sphere diameter on each side. A sphere fits inside the shortest side of a box.",
   sizeX: "Full box width along X in millimeters.",
@@ -2204,7 +2278,7 @@ const infoDescriptions = {
   Solver: "Choose the transport model and boundary reflectance.",
   Results: "Inspect detector coupling, fields and diagnostics. Validate or run a simulation to unlock this tab.",
   Studies: "Sweep one parameter across several values and compare power or coupling for every detector.",
-  inspectorToggle: "Collapse the left inspector for a wider view. Use the same arrow to bring it back.",
+  inspectorToggle: "Hide or restore the right inspector.",
   visibility: "Toggle this object's outline in the scene. Hidden objects still participate in the simulation.",
   Duplicate: "Make an offset copy of the selected object with the same properties.",
   Delete: "Press Delete or Backspace to remove the selected object. At least one source and one detector must remain.",
@@ -2218,7 +2292,7 @@ const infoDescriptions = {
   "Top face": "Inspect the surface triangles around sources and detectors.",
   "3D edges": "Return to the three-dimensional mesh preview.",
   Fluence: "See the light arriving from all directions at each point, in W/m².",
-  Flux: "Arrows show projected flow. Dots point along the viewing axis. Color shows magnitude. Use Front and a source region to follow flow into the sample.",
+  Flux: "Arrows show projected flow. Dots point along the viewing axis. Color shows magnitude. Use the Y face and a source region to follow flow into the sample.",
   Adjoint: "See how strongly a unit source at each location would contribute to the selected detector.",
   "Absorption sensitivity":
     "Positive values indicate a loss of detector power for increased absorption. Each field uses its own detected power and volume-weighted nodal averages.",
@@ -2307,11 +2381,14 @@ function updateInfo(target) {
   const control = target?.closest?.(
     "button,input,select,label,summary,.grip,[data-info],[data-detector],.coupling,#cube,#legend,#splitter",
   );
+  const hint = current?.group === "Studies" || $("camera").hidden
+    ? "Hover over a control or use Tab to learn what it does."
+    : "Drag to orbit · Scroll to zoom";
   let title = "Info View",
-    description = "Hover over a control or use Tab to learn what it does.";
+    description = hint;
   if (control) {
     const label = control.closest("label");
-    const input = label?.querySelector("input,select") ?? control;
+    const input = control.closest(".shortChoices")?.previousElementSibling ?? label?.querySelector("input,select") ?? control;
     const text = label?.firstChild.textContent.trim() || control.textContent.trim();
     const key = label?.dataset.setting || input.dataset.info || input.id || text;
     title = input.getAttribute("aria-label") || input.title || text;
@@ -2330,7 +2407,7 @@ function updateInfo(target) {
         : "Switch to this open project and restore its current view.";
     } else if (control.matches(".grip")) {
       title = "Resize inspector";
-      description = "Drag this divider to adjust the width of the left inspector.";
+      description = "Drag this divider to adjust the width of the right inspector.";
     } else if (control.closest("[data-detector]")) {
       const name = control.closest("[data-detector]").dataset.detector;
       const item = current.model.detectors[+name.slice(1) - 1];
@@ -2352,6 +2429,8 @@ function updateInfo(target) {
       title = "Detector coupling";
       description =
         "Each percentage is the power collected by that aperture divided by total injected power across all sources.";
+    } else if (control.closest(".localSizing") && control.matches("button")) {
+      description = "Increase refinement to reduce the target spacing around contacts. The new mesh must fit the solver limit.";
     } else if (control.closest(".objects") && !control.dataset.info) {
       description = input.matches("select")
         ? current.selection === "spheres"
@@ -2373,7 +2452,7 @@ function updateInfo(target) {
   }
   if (!description) {
     title = "Info View";
-    description = "Hover over a control or use Tab to learn what it does.";
+    description = hint;
   }
   $("infoTitle").textContent = title;
   $("infoText").textContent = description;

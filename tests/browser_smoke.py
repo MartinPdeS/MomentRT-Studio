@@ -19,12 +19,41 @@ try:
     assert url.startswith("http://127.0.0.1:"), url
     with sync_playwright() as runtime:
         browser = runtime.chromium.launch(args=["--enable-unsafe-swiftshader"])
-        page = browser.new_page()
+        page = browser.new_page(locale="nl-NL")
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.goto(url)
         page.locator("#filters").get_by_text("Inclusions", exact=True).click()
         page.locator(".model").filter(has_text="Two contrasts").click()
+        for width, height in [(390, 844), (1280, 720)]:
+            page.set_viewport_size({"width": width, "height": height})
+            page.wait_for_function("""() => {
+                const rect = id => document.getElementById(id).getBoundingClientRect();
+                const stage = rect("views"), footer = rect("statusbar");
+                return Math.abs(footer.bottom - innerHeight) <= 1 &&
+                    rect("cube").left > stage.right - 100 &&
+                    rect("viewActions").bottom <= stage.bottom &&
+                    rect("viewActions").top > stage.bottom - 60 &&
+                    rect("infoView").bottom <= footer.bottom &&
+                    rect("nodeCount").right <= rect("cellCount").left;
+            }""", timeout=5000)
+        page.click("#gridSwitch")
+        assert page.evaluate("current.grid")
+        page.click("#gridSwitch")
+        page.click("#frameSwitch")
+        assert page.evaluate("current.frame === false")
+        page.click("#frameSwitch")
+        page.click("#inspectorToggle")
+        assert not page.locator("#inspector").is_visible()
+        page.click("#inspectorToggle")
+        with page.expect_download() as image:
+            page.click("#captureView")
+        assert image.value.path().read_bytes().startswith(b"\x89PNG")
+        page.locator("#sections").get_by_text("Solver", exact=True).click()
+        assert page.locator(".transportEquation strong").inner_text() == "Diffusion"
+        page.locator("[data-setting=solver]").get_by_role("button", name="SP3", exact=True).click()
+        assert "Two coupled moments" in page.locator(".transportEquation").inner_text()
+        page.click("#undo")
         page.locator("#sections").get_by_text("Solver", exact=True).click()
         assert page.input_value("[data-setting=compute] select") == "cpu"
         assert page.input_value("[data-setting=workers] input") == "6"
@@ -44,6 +73,37 @@ try:
         assert page.locator(".coordinates .quantity span").all_text_contents() == ["mm"] * 6
         assert page.locator("[data-setting=absorption] .quantity span").inner_text() == "mm⁻¹"
         assert page.input_value("#inclusionShape") == "Box"
+        assert page.locator("#inclusionShape").is_hidden()
+        page.get_by_text("Extend end face", exact=True).click()
+        page.get_by_text("Deeper +Z", exact=True).click()
+        assert page.evaluate("current.model.spheres[1].sizeZ") == 1.21
+        assert page.evaluate("current.model.spheres[1].z") == 1.055
+        page.click("#undo")
+        page.locator("[data-tool=scale]").click()
+        handle = page.evaluate("""() => {
+            const {px,py,dx,dy} = scene.objects.find(o=>o.handle==='sizeX');
+            const rect=scene.canvas.getBoundingClientRect();
+            return [rect.left+px,rect.top+py,dx,dy];
+        }""")
+        x, y, dx, dy = handle
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x + 12 * dx, y + 12 * dy, steps=4)
+        page.mouse.up()
+        assert page.evaluate("current.model.spheres[1].sizeX") > 1.1
+        assert page.evaluate("current.model.spheres[1].sizeY") == 1.1
+        page.click("#undo")
+        page.locator("[data-tool=measure]").click()
+        for kind, index in [("sources", 0), ("detectors", 0), ("spheres", 1)]:
+            screen = page.evaluate("""([kind,index])=>{
+                const {x,y,z=0}=current.model[kind][index];
+                const [px,py]=scene.project(x,y,z);
+                return {x:px,y:py};
+            }""", [kind,index])
+            page.locator("#drawing").click(position=screen)
+        assert page.evaluate("current.measurePoints.length") == 3
+        page.keyboard.press("Escape")
+        assert page.locator("[data-tool=move]").get_attribute("aria-pressed") == "true"
         page.keyboard.down("Delete")
         page.keyboard.down("Delete")
         page.keyboard.up("Delete")
@@ -55,7 +115,7 @@ try:
         assert page.locator(".objectRow").count() == 1
         page.click("#undo")
         page.locator(".objectRow").get_by_text("Inclusion 2").click()
-        page.select_option("#inclusionShape", "Sphere")
+        page.locator("#inclusionShape + .shortChoices").get_by_role("button", name="Sphere", exact=True).click()
         assert page.locator("[data-setting=radius] input").input_value() == "0.55"
         page.click("#undo")
         assert page.input_value("#inclusionShape") == "Box"
@@ -66,7 +126,14 @@ try:
         mesh = page.get_by_label("Tetrahedral mesh", exact=True)
         mesh.wait_for()
         assert page.evaluate("meshDisplay.viewport.gl.info.render.lines > 0")
+        assert "tetrahedra" in page.inner_text("#cellCount")
         page.evaluate("window.meshBuffer = meshDisplay.wire.geometry.attributes.position")
+        page.fill("[data-setting=step] input", "0.01")
+        page.keyboard.press("Enter")
+        page.wait_for_function("!current.busy")
+        assert page.evaluate("current.model.step") != 0.01
+        assert page.evaluate("window.meshBuffer === meshDisplay.wire.geometry.attributes.position")
+        assert mesh.is_visible()
         page.click("#topView")
         page.wait_for_function("meshDisplay.rig.pose.eye.z === 2.4")
         mesh.hover()
@@ -83,6 +150,7 @@ try:
         page.wait_for_function("meshDisplay.rig.pose.eye.x > 0 && Math.abs(meshDisplay.viewport.camera.zoom - 1) < 1e-12")
         extra_fine = page.locator("#meshPresets").get_by_text("Extra Fine", exact=True)
         extra_fine.click()
+        page.wait_for_function("!current.busy")
         assert extra_fine.get_attribute("aria-pressed") == "true"
         assert page.input_value("[data-setting=step] input") == "0.25"
         assert page.input_value("[data-setting=contactStep] input") == "0.15"
@@ -128,7 +196,7 @@ try:
         page.locator("#sections").get_by_text("Detectors", exact=True).click()
         assert page.input_value("#contactType") == "fiber"
         assert page.input_value("[data-setting=coreDiameter] input") == "1.3"
-        page.select_option("#contactType", "disk")
+        page.locator("#contactType + .shortChoices").get_by_role("button", name="Disk", exact=True).click()
         assert page.input_value("[data-setting=radius] input") == "0.65"
         page.click("#undo")
         assert page.input_value("#contactType") == "fiber"
@@ -157,7 +225,7 @@ try:
         page.keyboard.press("Enter")
         assert page.input_value("[data-setting=sigma] input") == "5"
         page.locator("#sections").get_by_text("Mesh", exact=True).click()
-        page.select_option("[data-setting=adapt] select", "Detector")
+        page.locator("[data-setting=adapt] select + .shortChoices").get_by_role("button", name="Detector", exact=True).click()
         page.fill("[data-setting=maxPasses] input", "3")
         page.keyboard.press("Enter")
         page.click("#run")
@@ -182,7 +250,7 @@ try:
         page.wait_for_function("!current.study.running")
         assert page.evaluate("current.study.rows.length") < 3
         page.locator("#sections").get_by_text("Mesh", exact=True).click()
-        page.select_option("[data-setting=adapt] select", "Manual")
+        page.locator("[data-setting=adapt] select + .shortChoices").get_by_role("button", name="Manual", exact=True).click()
         page.locator("#sections").get_by_text("Studies", exact=True).click()
         page.select_option("#parameter", "power")
         page.fill("#series", "0.1, 0.2, 0.3")

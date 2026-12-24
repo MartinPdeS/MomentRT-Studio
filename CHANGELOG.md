@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Align the viewport and responsive status bar with OptiFEM Studio. Add corner camera controls and PNG export.
+- Move the inspector to the right and keep mesh counts, diagnostics and contextual help in the footer.
+- Add separate move, scale and measurement tools, box face extensions and per-project camera settings.
+- Show short choices directly, use decimal points in quantity fields and display the selected solver's equations.
+- Preview mesh sizing changes before applying them so rejected refinements preserve the current mesh.
+
 ## [0.6.0] - 2026-12-24
 
 - Use fitted tetrahedral meshes for every simulation. Older Cartesian projects open with a conversion notice and require a new solve.

@@ -121,7 +121,7 @@ function fiberSummary(fields, item, type, solver) {
     label.textContent = labels[key];
     const input = document.createElement(key === "beam" ? "select" : "input");
     if (key === "beam") ["Uniform", "Gaussian", "Custom"].forEach((name, i) => input.add(new Option(name, i)));
-    else Object.assign(input, { type: "number", step: "any" });
+    else Object.assign(input, { type: "text", inputMode: "decimal" });
     const initial = item[key] ?? (key === "sigma" ? 5 : key.endsWith("Weight") ? 1 : 0);
     input.value = initial;
     input.disabled = tab.busy;

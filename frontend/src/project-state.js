@@ -25,13 +25,14 @@ function remember() {
   if (current.undo.length > 60) current.undo.shift();
   current.redo = [];
 }
-function edited() {
+function edited(meshPreview = null) {
   current.selected.clear();
+  current.measurePoints = [];
   current.thresholds = {};
   current.line = null;
   current.sourceIndex = 0;
   current.comparison = null;
-  current.plots = {};
+  current.plots = meshPreview ?? {};
   current.study?.controller?.abort();
   current.study?.resume?.();
   current.result?.matrixController?.abort();
@@ -74,4 +75,33 @@ function physicalModel(model) {
   for (const type of Object.keys(types))
     project[type] = model[type].map((item) => Object.fromEntries(objectKeys(type, item).map((k) => [k, item[k]])));
   return project;
+}
+
+// Build a candidate mesh before mutating project history or retiring a solution.
+async function previewSizing(changes) {
+  const tab = current;
+  if (tab.busy) return;
+  const previous = tab.state;
+  const candidate = {...tab.model, ...changes};
+  if (candidate.refine !== "None") candidate.contactStep = Math.min(candidate.step, candidate.contactStep);
+  tab.busy = true;
+  tab.state = "Meshing…";
+  render();
+  try {
+    const data = await evaluate({model:candidate}, "mesh");
+    if (current !== tab || tab.group !== "Mesh") return;
+    if (!data.figure || !data.stats) throw Error("No mesh available for this resolution.");
+    remember();
+    tab.model = candidate;
+    tab.busy = false;
+    edited({mesh:data.figure,stats:data.stats,surface:data.surface});
+  } catch (error) {
+    if (current === tab) notify(error.message);
+  } finally {
+    if (tab.busy) {
+      tab.busy = false;
+      tab.state = previous;
+      if (current === tab) render();
+    }
+  }
 }

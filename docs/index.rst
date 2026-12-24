@@ -44,10 +44,21 @@ apertures may count the same escaping power.
 
 The system view shows construction geometry. Later inclusions take precedence where objects overlap.
 Visibility switches affect the drawing only. Drag empty space to orbit,
-scroll to zoom or select **Top** for placement. Double-click an object
-to center it or right-click to hide it. Reset the camera with **3D**.
-Use **Perspective** to change the projection. Drag the left viewport edge
-to resize the inspector. Use the arrow on that edge to hide or show it. Undo and redo apply to edits.
+scroll to zoom or click **Z** on the orientation cube for placement. Double-click an object
+to center it or right-click to hide it. Use the orbit button beside the cube to reset the camera.
+The lower-right toolbar controls perspective, axes, grid and the domain
+frame. The camera icon saves the rendered canvas as a PNG. Drag the right viewport edge
+to resize the inspector. Use the diagonal arrows above the viewport to hide or show it. Undo and redo apply to edits.
+Select **Move** for position handles or **Scale** for size handles.
+Command-click (Ctrl-click on other platforms) also selects **Scale**.
+Choose **Measure** and click two object centers for their separation.
+A third center adds the angle at the second point and the triangle area.
+Press Escape to return to **Move**.
+
+The bottom bar shows status, mesh counts, contextual help and the
+solver and medium. Hover over a control or focus it with Tab for help.
+Use a decimal point when entering quantities.
+
 The browser can restore unsaved settings on the next visit. Version 1
 projects open with contacts at y = 0. Projects saved with a Cartesian grid open with a
 fitted tetrahedral mesh at the original global spacing, with local and
@@ -108,6 +119,9 @@ Exploring inclusions
 In **Inclusions**, add an object and choose **Sphere** or **Box** under
 **Geometry**. X, Y and Z locate its center. For an axis-aligned box,
 enter the full side lengths in **Size X**, **Size Y** and **Size Z**.
+To lengthen a box at one end, open **Extend end face**, enter a positive
+distance in millimeters and choose **Deeper +Z** or **Shallower −Z**.
+The opposite face stays fixed.
 Switching from sphere to box uses the diameter for all three dimensions.
 Switching back fits a sphere inside the shortest side. Use **Undo** to
 recover the previous dimensions.
@@ -121,7 +135,7 @@ attributing small differences to the changes in geometry.
 * In **Split barrier**, set **Section** to XY at 1 mm to inspect the gap.
 * In **Two contrasts**, select the XZ plane at Y = 0 to see both the
   absorbing sphere and the scattering block.
-* In **Layered target**, view the block below the upper layer from **Front**.
+* In **Layered target**, view the block below the upper layer from **Y**.
 * In **Four-path probe** under **Arrays**, run **Matrix** to compare each
   source and detector pair.
 
@@ -151,7 +165,12 @@ P3      0.90 / 0.60  0.65 / 0.45  0.50 / 0.35  0.45 / 0.30
 Extra Fine increases solve time and memory use, especially for full P3.
 It leaves the refinement regions and the 3D display spacing unchanged.
 
-Enter other sizes for a **Custom** mesh. Check the node count against
+Enter other sizes for a **Custom** mesh. Use **+** for finer contact
+resolution and **−** for coarser resolution. Studio checks the new
+spacing before replacing the current mesh. If the mesh exceeds the
+solver budget, try a smaller change.
+
+Check the node count against
 the solver limit, especially for complex geometries. Compare detector
 readings across resolutions to check convergence. **Display grid**
 controls interpolation for viewing results. Changing the mesh does
@@ -160,8 +179,8 @@ not start a solve.
 The wireframe shows up to 25,000 edges from the generated mesh. Statistics
 use every element. Select **Top face** to inspect all boundary triangles
 under the source and detector disks. Select **3D edges** to return to the
-wireframe. Drag to orbit and scroll to zoom. **Top** looks down through
-the entire mesh. **Front** shows the depth profile and **Iso** resets
+wireframe. Drag to orbit and scroll to zoom. **Z** looks down through
+the entire mesh. **Y** shows the depth profile and the orbit button resets
 the view. Switching to the top face and back preserves the 3D camera.
 The shared Three.js viewer loads locally on demand. If it cannot start,
 Studio falls back to the Plotly mesh preview.
@@ -191,7 +210,7 @@ before color normalization, retaining the sign of negative values.
 Linear scaling is available for all fields. Log scaling requires
 strictly positive values. Hover over the top surface to inspect the nearest
 display sample at z = 0. The Plotly fallback uses linear scaling. The Flux view shares the camera and depth convention of the volume.
-Select **Front** to put the contact face at the top and positive depth
+Select **Y** to put the contact face at the top and positive depth
 downward. Select a source under **Region** to restrict arrows to a band
 around its y coordinate. Other sources remain active.
 
@@ -240,7 +259,7 @@ how much of the difference comes from discretization.
 After a P1 solve, select **Adjoint** or **Absorption sensitivity** in Results and choose
 a detector row in the inspector. Studio repeats the solve on demand with
 adjoint support. Both views share the same detector calculation.
-Try **Deep banana** with the **Front** camera for a side view.
+Try **Deep banana** with the **Y** face of the cube for a side view.
 
 * **Adjoint** shows the dimensionless response to a unit source at each
   node. The CSV exports the original FEM values.
@@ -421,7 +440,7 @@ sources, detectors and the mesh overlay. **All geometry** toggles the
 whole list. **Opacity** starts at 30% for each result and adjusts the
 visible geometry, including mesh edges. Labels stay readable as you
 lower the opacity. Layers appear as outlines so the field stays visible.
-Choose **Front** to see the layer depths.
+Choose **Y** to see the layer depths.
 The overlays show the original design. They do not mask the solved field or change detector readings.
 Visibility choices carry across results for the same solve. Split views
 have separate controls for the active and reference projects.

@@ -17,6 +17,7 @@
     <script defer src="/studio.js"></script>
     <script defer src="/studies.js"></script>
     <script defer src="/analysis.js"></script>
+    <script defer src="/controls.js"></script>
   </head>
   <body>
     <header>
@@ -68,7 +69,7 @@
       </div>
       <div class="workspace" id="workspace">
         <section id="viewport">
-          <span class="grip left"></span>
+          <span class="grip"></span>
           <button
             id="inspectorToggle"
             title="Hide inspector"
@@ -76,7 +77,7 @@
             aria-expanded="true"
             aria-controls="inspector"
           >
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" /></svg>
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9 2h5v5M14 2 9 7M7 14H2V9M2 14l5-5" /></svg>
           </button>
           <section id="study" hidden>
             <div class="spread">
@@ -93,6 +94,12 @@
             <div id="runs"></div>
           </section>
           <div class="spread">
+            <div id="modelTools" role="group" aria-label="Geometry tools" hidden>
+              <button data-tool="move"><svg viewBox="0 0 24 24"><path d="M12 2v20M2 12h20M8 6l4-4 4 4M8 18l4 4 4-4M6 8l-4 4 4 4M18 8l4 4-4 4"/></svg>Move</button>
+              <button data-tool="scale"><svg viewBox="0 0 24 24"><path d="M4 13V4h9M4 4l16 16M11 20h9v-9"/></svg>Scale</button>
+              <button data-tool="measure"><svg viewBox="0 0 24 24"><path d="M2 8l6-6 14 14-6 6zM6 6l3 3M10 10l3 3M14 14l3 3"/></svg>Measure</button>
+              <select id="snapping" aria-label="Snap to"><option value="Off">Snap off</option><option>Axes &amp; contacts</option><option>Grid</option></select>
+            </div>
             <div id="outputs" hidden></div>
             <div class="plotOptions">
               <div id="displayTools" hidden>
@@ -104,7 +111,7 @@
                 </select>
                 <button id="contrast" data-effect="inclusions" hidden>Inclusion effect</button>
                 <button id="layerEffect" data-effect="layers" hidden>Layer effect</button>
-                <span class="quantity" id="isoBox"><input id="isoValue" type="number" step="any" placeholder="Auto" aria-label="Isosurface threshold" /><span id="isoUnit"></span></span>
+                <span class="quantity" id="isoBox"><input id="isoValue" type="text" inputmode="decimal" placeholder="Auto" aria-label="Isosurface threshold" /><span id="isoUnit"></span></span>
               </div>
               <div id="colorTools" hidden>
                 <label
@@ -127,20 +134,28 @@
               </div>
               <button id="sceneButton" hidden popovertarget="sceneMenu" data-i="layers">Scene</button>
             </div>
-            <div id="camera" role="group" aria-label="View controls">
-              <button id="iso">3D</button><button id="topView">Top</button><button id="front">Front</button>
-              <button id="perspective" role="switch" aria-checked="false" title="Toggle perspective projection">
-                Perspective<span aria-hidden="true"></span>
-              </button>
-            </div>
             <div id="meshViews" role="group" aria-label="Mesh view" hidden>
               <button id="mesh3D">3D edges</button><button id="meshFace">Top face</button>
             </div>
           </div>
           <section id="stage">
             <div id="views">
-              <div id="scene">
+              <div id="camera" role="group" aria-label="View controls">
+                <button id="iso" aria-label="Reset isometric view"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M3 15A10 10 0 0 1 14 2M21 9A10 10 0 0 1 10 22"/></svg></button>
                 <svg id="cube" viewBox="0 0 84 84" aria-label="Orientation cube"></svg>
+                <div id="meshCube">
+                  <button id="sideView" aria-label="Look along X">X</button>
+                  <button id="front" aria-label="Look along Y">Y</button>
+                  <button id="topView" aria-label="Look along Z">Z</button>
+                </div>
+                <div id="viewActions">
+                  <button id="perspective" role="switch" aria-checked="false" aria-label="Perspective projection"><svg viewBox="0 0 24 24"><path d="m3 7 9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10"/></svg></button>
+                  <button id="gridSwitch" aria-label="Axes and grid"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/></svg></button>
+                  <button id="frameSwitch" aria-label="Domain frame"><svg viewBox="0 0 24 24"><path d="M3 9V5q0-2 2-2h4M15 3h4q2 0 2 2v4M21 15v4q0 2-2 2h-4M9 21H5q-2 0-2-2v-4"/></svg></button>
+                  <button id="captureView" aria-label="Download plot as PNG"><svg viewBox="0 0 24 24"><path d="M3 6h4l2-3h6l2 3h4q1 0 1 2v10q0 2-2 2H4q-2 0-2-2V8q0-2 1-2Z"/><circle cx="12" cy="13" r="4"/></svg></button>
+                </div>
+              </div>
+              <div id="scene">
                 <span class="viewName" hidden></span>
                 <canvas id="volume" hidden></canvas
                 ><canvas id="drawing" aria-label="Interactive sample geometry"></canvas>
@@ -228,6 +243,15 @@
               </div>
             </div>
           </div>
+        </aside>
+      </div>
+    </main>
+    <footer id="statusbar">
+      <div id="simulationStatus">
+        <span id="state" role="status"></span><button hidden id="previous">Previous solution</button
+        ><button id="diagnostics"></button>
+      </div>
+      <div id="meshCounts"><span id="nodeCount"></span><span id="cellCount"></span></div>
           <section id="infoView" aria-label="Info View">
             <div>
               <svg aria-hidden="true" viewBox="0 0 16 16">
@@ -237,14 +261,7 @@
             </div>
             <p id="infoText">Hover over a control or use Tab to learn what it does.</p>
           </section>
-        </aside>
-      </div>
-    </main>
-    <footer id="statusbar">
-      <div id="simulationStatus">
-        <span id="state" role="status"></span><button hidden id="previous">Previous solution</button
-        ><button id="diagnostics"></button>
-      </div>
+      <span id="modelType"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 6q3 3 6 0t6 0 7 0M2 12q3 3 6 0t6 0 7 0M2 18q3 3 6 0t6 0 7 0"/></svg><span id="modelName"></span></span>
       <small class="author">Author <strong>Martin Poinsinet de Sivry-Houle</strong></small>
     </footer>
     <section id="sceneMenu" popover="auto" aria-label="Scene options"></section>

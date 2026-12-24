@@ -79,6 +79,7 @@ class Workbench {
     this.reset();
     new ResizeObserver(() => this.draw()).observe(container);
     this.canvas.ondblclick = (e) => {
+      if (this.tab.tool === "measure") return;
       const hit = this.hit(e);
       if (!hit?.item) return this.reset();
       this.focusPoint = [hit.item.x, hit.item.y, hit.item.z ?? 0];
@@ -122,6 +123,15 @@ class Workbench {
         this.draw();
         return;
       }
+      if (!fromPeer && this.tab.view === "system" && this.tab.tool === "measure" && obj) {
+        const points = (this.tab.measurePoints ??= []);
+        if (points.length === 3) points.length = 0;
+        const {x,y,z=0} = obj.item;
+        if (points.length && points.at(-1).every((n,i)=>n===[x,y,z][i])) return;
+        points.push([x,y,z]);
+        this.draw();
+        return;
+      }
       if (e.altKey && obj?.item) {
         this.canvas.oncontextmenu(e);
         return;
@@ -140,10 +150,17 @@ class Workbench {
         this.draw();
         return;
       }
+      if (obj && !obj.handle && (e.metaKey || e.ctrlKey)) this.tab.tool = "scale";
       if (!fromPeer) this.canvas.setPointerCapture(e.pointerId);
       this.drag = { x: e.offsetX, y: e.offsetY, az: this.az, el: this.el, obj };
       if (obj) {
+        const tool = this.tab.tool;
         this.select(obj.type, obj.index);
+        if (tool==="scale" && this.tab.tool!=="scale") {
+          this.tab.tool="scale";
+          render();
+          this.draw();
+        }
         this.drag.origin = this.plane(e, obj.item.z || 0);
       }
     };
@@ -172,9 +189,13 @@ class Workbench {
         const m = this.tab.model;
         const item = obj.item,
           key = obj.handle;
-        let v = item[key] + distance;
+        let v = item[key] + (key.startsWith("size") ? 2 : 1) * distance;
         if (this.tab.snap === "Grid") v = Math.round(v / m.step) * m.step;
-        if (key === "radius")
+        if (key.startsWith("size")) {
+          const axis = key.at(-1).toLowerCase();
+          const max = axis==="z" ? 2*Math.min(item.z,m.depth-item.z) : m.width-2*Math.abs(item[axis]);
+          v = Math.min(max,Math.max(0.01,v));
+        } else if (key === "radius")
           v = Math.max(
             0.01,
             Math.min(
@@ -192,7 +213,7 @@ class Workbench {
         this.pending = { ...item, [key]: +v.toFixed(3) };
         this.probe.textContent = key + " · " + this.pending[key] + " mm";
       } else if (obj) {
-        if (this.tab.busy || !drag.origin) return;
+        if (this.tab.busy || !drag.origin || this.tab.tool==="scale" || Math.hypot(e.offsetX-x,e.offsetY-y)<3) return;
         const pos = this.plane(e, obj.item.z || 0);
         if (!pos) return;
         this.pending = { ...obj.item };
@@ -342,7 +363,7 @@ class Workbench {
         }
         const name = axis[sign > 0 ? 1 : 0];
         faces.push(
-          `<g data-view="${name}"><polygon points="${points.map((p) => p.join(",")).join(" ")}"/><text x="${42 + this.right[i] * sign * 20}" y="${45 + this.down[i] * sign * 20}">${name.toUpperCase()}</text></g>`,
+          `<g data-view="${name}"><polygon points="${points.map((p) => p.join(",")).join(" ")}"/><text x="${42 + this.right[i] * sign * 20}" y="${45 + this.down[i] * sign * 20}" style="fill:${["#f47d82","#45c6a9","#64abf5"][i]}">${"XYZ"[i]}</text></g>`,
         );
       }
     }
@@ -366,7 +387,10 @@ class Workbench {
     const ctx = this.ctx;
     ctx.save();
     ctx.font = "bold 11px system-ui";
-    for (const [i, key] of ["x", "y", "z", "radius"].entries()) {
+    const scaling = tab.tool==="scale";
+    const handles = scaling ? (center.sizeX !== undefined ? ["sizeX","sizeY","sizeZ"] : ["radius"]) : ["x","y","z"];
+    for (const [axis, key] of handles.entries()) {
+      const i = key === "radius" ? 3 : axis;
       if ((key === "z" && type !== "spheres") || (key === "radius" && center.sizeX !== undefined)) continue;
       const [x, y] = this.project(center.x, center.y, center.z ?? 0);
       const color = ["#ff737d", "#4adead", "#7cb8ff", "#f9cb73"][i];
@@ -374,7 +398,7 @@ class Workbench {
       if (projection < 0.15) continue;
       const dx = i === 3 ? -0.8 : this.right[i] / projection,
         dy = i === 3 ? -0.6 : this.down[i] / projection;
-      const length = i === 3 ? center.radius * this.scale : 54;
+      const length = scaling ? Math.max(24,center[key]*this.scale*projection/(i===3?1:2)) : 54;
       const px = x + length * dx,
         py = y + length * dy;
       this.path(
@@ -387,14 +411,15 @@ class Workbench {
         1.6,
       );
       const path = new Path2D();
-      path.arc(px, py, 9, 0, Math.PI * 2);
+      if (scaling) path.roundRect(px-9,py-9,18,18,3);
+      else path.arc(px, py, 9, 0, Math.PI * 2);
       ctx.fillStyle = color;
       ctx.fill(path);
       ctx.fillStyle = "#101823";
-      ctx.fillText(key[0].toUpperCase(), px, py + 4);
-      this.objects.push({ path, handle: key, dx, dy, projection, item, type, index: tab.index });
+      ctx.fillText(key.startsWith("size") ? key.at(-1) : key[0].toUpperCase(), px, py + 4);
+      this.objects.push({ path, handle: key, dx, dy, projection, item, type, index: tab.index, px, py });
     }
-    if (type !== "spheres") {
+    if (!scaling && type !== "spheres") {
       for (const other of m[type === "sources" ? "detectors" : "sources"]) {
         const a = this.project(center.x, center.y, 0),
           b = this.project(other.x, other.y, 0);
@@ -559,8 +584,9 @@ class Workbench {
   }
   show(tab, field) {
     if (this.tab !== tab) {
-      this.focusPoint = null;
-      this.zoom = 1;
+      cancelAnimationFrame(this.animation);
+      if (this.tab) this.tab.camera = {az:this.az,el:this.el,zoom:this.zoom,fitFront:this.fitFront,focusPoint:this.focusPoint};
+      Object.assign(this,tab.camera ?? {az:Math.PI/4,el:.56,zoom:1,fitFront:false,focusPoint:null});
     }
     this.legend.classList.toggle("vertical", !!field);
     if (!field) {
@@ -623,9 +649,15 @@ class Workbench {
       a = m.width / 2,
       ctx = this.ctx;
     this.ratio = Math.min(devicePixelRatio, 2);
-    this.canvas.width = w * this.ratio;
-    this.canvas.height = h * this.ratio;
-    ctx.scale(this.ratio, this.ratio);
+    const width=Math.floor(w*this.ratio), height=Math.floor(h*this.ratio);
+    if (this.canvas.width !== width || this.canvas.height !== height) {
+      this.canvas.width=width;
+      this.canvas.height=height;
+    }
+    ctx.setTransform(this.ratio,0,0,this.ratio,0,0);
+    ctx.clearRect(0,0,w,h);
+    ctx.setLineDash([]);
+    ctx.globalAlpha=1;
     this.center = [w / 2, h / 2];
     const baseScale = Math.min((w - 48) / (2.85 * a), (h - 54) / Math.hypot(2.83 * a, d));
     if (this.fitFront) {
@@ -720,7 +752,7 @@ class Workbench {
         ctx.restore();
       }
     } else if (!this.tab.hidden.has("Sample")) {
-      this.path(bottom, "#5599cc08", wire);
+      if (this.tab.frame !== false) this.path(bottom, "#5599cc08", wire);
       if (!this.field && !this.flux)
         for (const { start, end, color } of layers) {
           if (start >= d) continue;
@@ -732,9 +764,11 @@ class Workbench {
           }
           this.path(t, color + "20", color + "aa");
         }
-      top.forEach((p, i) => this.path([p, bottom[i]], null, wire));
-      this.path(top, "#5899ff06", wire, 1.4);
-      if (!this.field && !this.flux)
+      if (this.tab.frame !== false) {
+        top.forEach((p, i) => this.path([p, bottom[i]], null, wire));
+        this.path(top, "#5899ff06", wire, 1.4);
+      }
+      if (this.tab.grid && !this.field && !this.flux)
         for (let i = 1; i < 10; i++) {
           const n = a * (i / 5 - 1);
           this.path([this.project(n, -a, 0), this.project(n, a, 0)], null, "#78b0e233");
@@ -747,7 +781,12 @@ class Workbench {
     this.objects = [];
     const labels = [];
     for (const type of ["spheres", "sources", "detectors"]) {
-      m[type].forEach((item, index) => {
+      const ordered=m[type].map((item,index)=>({item,index}));
+      if (type==="spheres") {
+        const depth = ({item})=>item.x*this.ray[0]+item.y*this.ray[1]+item.z*this.ray[2];
+        ordered.sort((a,b)=>depth(b)-depth(a));
+      }
+      ordered.forEach(({item,index}) => {
         if ((geometry?.hidden ?? this.tab.hidden).has(type + index)) return;
         const color = objectColor(type, item);
         const selected =
@@ -801,12 +840,12 @@ class Workbench {
         ctx.save();
         ctx.globalAlpha = geometry?.opacity ?? item.opacity ?? 1;
         const glow = ctx.createRadialGradient(px - r * 0.2, py - r * 0.15, 0, px, py, r * 1.1);
-        glow.addColorStop(0, geometry ? "#fff" : color + "ad");
-        if (geometry) glow.addColorStop(0.38, color);
-        glow.addColorStop(1, geometry ? "#263549" : color + "30");
+        glow.addColorStop(0, type==="spheres" ? "#f5f3ff" : color);
+        glow.addColorStop(.38, color);
+        glow.addColorStop(1, type==="spheres" ? "#34435c" : color+"88");
         ctx.fillStyle = glow;
         ctx.shadowColor = color;
-        ctx.shadowBlur = geometry ? 0 : selected ? 20 : 8;
+        ctx.shadowBlur = geometry ? 0 : selected ? 10 : 3;
         ctx.fill(disk);
         if (geometry) ctx.globalAlpha = Math.sqrt(geometry.opacity);
         ctx.lineWidth = selected ? 3 : type === "spheres" && this.field ? 1 : 1.6;
@@ -849,8 +888,10 @@ class Workbench {
           ctx.stroke();
         }
     }
-    // Reserve room for nearby disks and earlier labels before drawing the callouts.
+    if (!this.owner && this.tab.view==="system" && this.tab.tool!=="measure") this.drawHandles();
+    // Reserve room for handles, nearby disks and earlier labels before drawing callouts.
     const occupied = labels.map(({ px, py, rx, ry }) => [px, py, rx, ry]);
+    for (const object of this.objects) if (object.handle) occupied.push([object.px,object.py,10,10]);
     for (const { label, px, py, rx, ry, color, item } of labels) {
       if (px < 0 || py < 0 || px > w || py > h) continue;
       const half = Math.max(15, ctx.measureText(label).width / 2 + 7);
@@ -887,9 +928,39 @@ class Workbench {
       ctx.fillText(label, x, y + 4);
       this.objects.find((object) => object.item === item).path.addPath(badge);
     }
-    if (!this.owner) this.drawHandles();
+    if (!this.owner && this.tab.view==="system" && this.tab.tool==="measure") {
+      const points = this.tab.measurePoints ?? [];
+      const projected = points.map(point=>this.project(...point));
+      ctx.save();
+      if (points.length>1) this.path(projected,points.length===3?"#ffbd5024":null,"#ffbd50",2);
+      ctx.fillStyle="#ffbd50";
+      for (const [x,y] of projected) {
+        ctx.beginPath();
+        ctx.arc(x,y,5,0,Math.PI*2);
+        ctx.fill();
+      }
+      let text = points.length ? "Select second center" : "Select first center";
+      if (points.length>1) {
+        const a=points[0].map((n,i)=>n-points[1][i]);
+        const length=Math.hypot(...a);
+        text=+length.toPrecision(5)+" mm";
+        if (points.length===3) {
+          const b=points[2].map((n,i)=>n-points[1][i]);
+          const dot=a.reduce((sum,n,i)=>sum+n*b[i],0);
+          const area=Math.sqrt(Math.max(0,length**2*Math.hypot(...b)**2-dot**2))/2;
+          text+="  ·  "+(Math.atan2(2*area,dot)*180/Math.PI).toFixed(1)+"°  ·  "+ +area.toPrecision(5)+" mm²";
+        }
+      }
+      const half=ctx.measureText(text).width/2+12;
+      ctx.fillStyle="#101b28";
+      ctx.fillRect(w/2-half,14,2*half,28);
+      ctx.fillStyle="#ffcf7e";
+      ctx.fillText(text,w/2,32);
+      ctx.restore();
+    }
     ctx.fillStyle = ink;
-    ctx.fillText(`${m.width} × ${m.width} × ${m.depth} mm`, w / 2, h - 13);
+    if (this.field || this.flux) ctx.fillText(`${m.width} × ${m.width} × ${m.depth} mm`, w / 2, h - 13);
+    if (!this.tab.grid) return;
     if (this.fitFront) {
       ctx.fillText("x →   z ↓", 47, h - 13);
       return;

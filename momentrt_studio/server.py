@@ -35,6 +35,7 @@ class StudioHandler(BaseHTTPRequestHandler):
         "/studio.js": ("text/javascript", "studio.js"),
         "/studies.js": ("text/javascript", "studies.js"),
         "/fibers.js": ("text/javascript", "fibers.js"),
+        "/controls.js": ("text/javascript", "controls.js"),
         "/analysis.js": ("text/javascript", "analysis.js"),
         "/mesh-display.js": ("text/javascript", "mesh-display.js"),
         "/studio-renderer.js": ("text/javascript", "studio-renderer.js"),
