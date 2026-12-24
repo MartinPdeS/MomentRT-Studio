@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-24
+
 - Use the shared Three.js renderer for tetrahedral mesh previews. Preserve the camera and reuse GPU buffers when switching between 3D edges and the top face.
 
 ## [0.4.1] - 2026-12-23
@@ -37,7 +39,8 @@
 - Add axis-aligned box inclusions and eight examples for comparing orientation, depth, material contrast and contact layouts.
 - Compare layer contrast against the background material with the same fitted mesh and inclusions.
 
-[Unreleased]: https://github.com/MartinPdeS/MomentRT-Studio/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/MartinPdeS/MomentRT-Studio/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/MartinPdeS/MomentRT-Studio/releases/tag/v0.5.0
 [0.4.1]: https://github.com/MartinPdeS/MomentRT-Studio/releases/tag/v0.4.1
 [0.4.0]: https://github.com/MartinPdeS/MomentRT-Studio/releases/tag/v0.4.0
 [0.3.0]: https://github.com/MartinPdeS/MomentRT-Studio/releases/tag/v0.3.0
