@@ -45,32 +45,28 @@ def field_payload(
     size = (width, width, depth) * units.mm
     mesh = result.fluence.mesh
     response: dict[str, Any] = {}
-    display = result.fluence
     nodal_values = result.fluence.values.to("W/m**2").magnitude
-    if isinstance(mesh, MomentRT.TetrahedralMesh):
-        display = result.fluence.resample(resolution=display_step * units.mm)
+    display = result.fluence.resample(resolution=display_step * units.mm)
     response["grid"] = {
         "shape": display.mesh.shape,
         "values": display.values.to("W/m**2").magnitude.ravel().tolist(),
-        "interpolated": isinstance(mesh, MomentRT.TetrahedralMesh),
+        "interpolated": True,
         "nodalMinimum": float(nodal_values.min()),
     }
-    if isinstance(mesh, MomentRT.TetrahedralMesh):
-        response["grid"]["nodal"] = nodal_values.ravel().tolist()
+    response["grid"]["nodal"] = nodal_values.ravel().tolist()
     if reference:
         return response
-    if isinstance(mesh, MomentRT.TetrahedralMesh):
-        response["tetrahedra"] = mesh.tetrahedra.ravel().tolist()
-        # Sample each depth profile on the FEM field independently of the volume texture.
-        positions = np.empty((len(disks), 101, 3))
-        for index, disk in enumerate(disks):
-            positions[index, :, :2] = disk.position.to("mm").magnitude[:2]
-        positions[:, :, 2] = np.linspace(0, depth, 101)
-        response["profiles"] = mesh._interpolate(
-            points=positions * units.mm,
-            values=nodal_values,
-        ).tolist()
-        response["nodes"] = np.column_stack((mesh.points.to("mm").magnitude.reshape(-1, 3), nodal_values)).tolist()
+    response["tetrahedra"] = mesh.tetrahedra.ravel().tolist()
+    # Sample each depth profile on the FEM field independently of the volume texture.
+    positions = np.empty((len(disks), 101, 3))
+    for index, disk in enumerate(disks):
+        positions[index, :, :2] = disk.position.to("mm").magnitude[:2]
+    positions[:, :, 2] = np.linspace(0, depth, 101)
+    response["profiles"] = mesh._interpolate(
+        points=positions * units.mm,
+        values=nodal_values,
+    ).tolist()
+    response["nodes"] = np.column_stack((mesh.points.to("mm").magnitude.reshape(-1, 3), nodal_values)).tolist()
 
     # Select real element centers near regular bin centers, without
     # averaging vectors across material boundaries or biasing fine regions.

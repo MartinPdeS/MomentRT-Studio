@@ -1,15 +1,17 @@
 "use strict";
 function normalize(input) {
   const { sourceX, detectorX, sourceRadius, detectorRadius, power, ...model } = structuredClone(input);
-  // Projects saved before version 3 were solved on Cartesian grids.
-  if (!("meshType" in model))
+  // Older grids ignored any saved contact refinement. Preserve the global target.
+  if (!("meshType" in model) || model.meshType === "Cartesian")
     Object.assign(model, {
-      meshType: "Cartesian",
+      meshType: "Tetrahedral",
       refine: "None",
+      adapt: "Manual",
       contactStep: base.contactStep,
       contactDistance: base.contactDistance,
-      displayStep: base.displayStep,
+      displayStep: model.displayStep ?? base.displayStep,
     });
+  if (model.meshType !== "Tetrahedral") throw Error("Unknown mesh type.");
   for (const key of ["adapt","monitor","targetError","maxPasses"]) model[key] ??= base[key];
   model.compute ??= base.compute;
   model.workers ??= base.workers;

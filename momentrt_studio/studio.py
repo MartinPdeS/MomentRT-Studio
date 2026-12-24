@@ -32,7 +32,7 @@ def evaluate(
     project : dict
         Studio settings in mm, inverse mm, nm and mW. All disks
         lie on the top face at z = 0. Mesh targets, contact distance
-        and display spacing are in mm. Legacy projects use Cartesian grids.
+        and display spacing are in mm. Studio fits tetrahedra to the sample.
     action : str
         Requested system, mesh, validation, measurement, source matrix, solve or sensitivity operation.
     detector : str
@@ -63,7 +63,7 @@ def evaluate(
     settings = ProjectSettings.parse(project=project, action=action)
     model = settings.solver
     width, depth, display_step = settings.width, settings.depth, settings.display_step
-    limit, mesh_type = settings.limit, settings.mesh_type
+    limit = settings.limit
     if apertures is not None and (
         action != "measure"
         or not isinstance(apertures, list)
@@ -173,7 +173,7 @@ def evaluate(
     )
     scan = None
     started = time.perf_counter()
-    if project.get("adapt") == "Detector" and model == "P1" and mesh_type == "Tetrahedral" and action in ("solve", "measure", "matrix", "sensitivity"):
+    if project.get("adapt") == "Detector" and model == "P1" and action in ("solve", "measure", "matrix", "sensitivity"):
         target = project.get("targetError", 1)
         steps = project.get("maxPasses", 5)
         monitor = project.get("monitor", 1)
@@ -198,7 +198,7 @@ def evaluate(
     preview: dict[str, Any] = {}
     if action in ("mesh", "solve", "sensitivity"):
         points = mesh.points.to("mm").magnitude.reshape(-1, 3)
-        cells = mesh.tetrahedra if isinstance(mesh, MomentRT.TetrahedralMesh) else MomentRT.fem.tetrahedralize(mesh=mesh)
+        cells = mesh.tetrahedra
     if action in ("mesh", "solve") and not reference:
         vertices = points[cells]
         volumes = np.abs(np.linalg.det(vertices[:, 1:] - vertices[:, :1])) / 6
@@ -218,8 +218,7 @@ def evaluate(
                 "qualityMedian": float(np.median(quality)),
             },
         }
-        if isinstance(mesh, MomentRT.TetrahedralMesh):
-            preview["surface"] = points[mesh.faces["z_min"], :2].tolist()
+        preview["surface"] = points[mesh.faces["z_min"], :2].tolist()
         if action == "mesh":
             return preview
 
@@ -306,21 +305,19 @@ def evaluate(
                     name="Relative absorption loss density",
                 )
             for key, field in fields.items():
-                interpolated = isinstance(mesh, MomentRT.TetrahedralMesh)
-                sampled = field.resample(resolution=display_step * units.mm) if interpolated else field
+                sampled = field.resample(resolution=display_step * units.mm)
                 minimum = float(field.values.magnitude.min())
                 if key == "banana":
                     minimum = min(minimum, float(density.min()))
                 response[key] = {
                     "shape": sampled.mesh.shape,
                     "values": sampled.values.to(field.values.units).magnitude.ravel().tolist(),
-                    "interpolated": interpolated,
+                    "interpolated": True,
                     "nodalMinimum": minimum,
                     "unit": "mm⁻²" if key == "banana" else "dimensionless",
                     "signed": key == "banana" and minimum < 0,
                 }
-                if interpolated:
-                    response[key]["nodal"] = field.values.magnitude.ravel().tolist()
+                response[key]["nodal"] = field.values.magnitude.ravel().tolist()
             return response
         response.update(
             report=result.summary() + "\n\n" + report.summary(),

@@ -580,6 +580,7 @@ class Workbench {
     this.marker = null;
     this.fieldView = tab.view;
     this.field = field;
+    if (field) $("isoUnit").textContent = field.unit === "dimensionless" ? "" : field.unit ?? "W/m²";
     $("comparisonTools").hidden = this.volume.hidden = this.legend.hidden = !field;
     if (field) {
       this.min = Math.min(...field.values);

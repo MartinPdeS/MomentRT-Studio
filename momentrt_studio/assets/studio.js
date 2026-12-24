@@ -469,7 +469,7 @@ const groups = {
   ],
   Mesh: [
     "grid",
-    ["meshType", "step", "refine", "contactStep", "contactDistance", "adapt", "monitor", "targetError", "maxPasses", "displayStep"],
+    ["step", "refine", "contactStep", "contactDistance", "adapt", "monitor", "targetError", "maxPasses", "displayStep"],
     "The mesh follows material interfaces. Local sizing targets disk neighborhoods. Check convergence by refining both sizes.",
   ],
   Solver: [
@@ -483,34 +483,32 @@ const groups = {
 const labels = {
   name: "Project name",
   sample: "Medium",
-  width: "Side (mm)",
-  depth: "Depth (mm)",
-  baseAbsorption: "Base μa (mm⁻¹)",
-  baseScattering: "Base μs′ (mm⁻¹)",
+  width: "Side",
+  depth: "Depth",
+  baseAbsorption: "Base μa",
+  baseScattering: "Base μs′",
   index: "Refractive index",
   anisotropy: "Anisotropy g",
-  thickness: "Top layer (mm)",
-  layerAbsorption: "Layer μa (mm⁻¹)",
-  layerScattering: "Layer μs′ (mm⁻¹)",
-  wavelength: "Wavelength (nm)",
-  power: "Power (mW)",
+  thickness: "Top layer",
+  layerAbsorption: "Layer μa",
+  layerScattering: "Layer μs′",
+  wavelength: "Wavelength",
+  power: "Power",
   na: "Numerical aperture",
   couplingIndex: "Coupling index",
-  efficiency: "Coupling (%)",
-  meshType: "Mesh type",
-  step: "Global size (mm)",
+  efficiency: "Coupling",
+  step: "Global size",
   refine: "Refine near",
-  adapt: "Refinement", monitor: "Monitor", targetError: "Target change (%)", maxPasses: "Maximum passes",
-  contactStep: "Contact size (mm)",
-  contactDistance: "Distance (mm)",
-  displayStep: "Display step (mm)",
+  adapt: "Refinement", monitor: "Monitor", targetError: "Target change", maxPasses: "Maximum passes",
+  contactStep: "Contact size",
+  contactDistance: "Distance",
+  displayStep: "Display step",
   solver: "Transport",
   compute: "Compute",
   workers: "CPU workers",
   reflectance: "Reflectance",
 };
 const choices = {
-  meshType: ["Tetrahedral", "Cartesian"],
   adapt: ["Manual", "Detector"],
   refine: ["Both", "Sources", "Detectors", "None"],
   sample: ["Uniform", "Layered", "Skin"],
@@ -601,14 +599,33 @@ function objectKeys(type, item) {
     : keys[type];
 }
 Object.assign(labels, {
-  x: "Center x (mm)",
-  y: "Center y (mm)",
-  z: "Depth z (mm)",
-  radius: "Radius (mm)",
-  absorption: "μa (mm⁻¹)",
-  scattering: "μs′ (mm⁻¹)",
+  x: "Center x",
+  y: "Center y",
+  z: "Depth z",
+  radius: "Radius",
+  absorption: "μa",
+  scattering: "μs′",
 });
 groups.Inclusion = ["box", []];
+function quantityInput(input, unit) {
+  if (!unit) return input;
+  const box = document.createElement("span");
+  box.className = "quantity";
+  const suffix = document.createElement("span");
+  suffix.textContent = unit;
+  box.append(input, suffix);
+  return box;
+}
+
+const inputUnits = {
+  width: "mm", depth: "mm", thickness: "mm", x: "mm", y: "mm", z: "mm",
+  sizeX: "mm", sizeY: "mm", sizeZ: "mm", radius: "mm", wavelength: "nm",
+  baseAbsorption: "mm⁻¹", baseScattering: "mm⁻¹", layerAbsorption: "mm⁻¹", layerScattering: "mm⁻¹",
+  absorption: "mm⁻¹", scattering: "mm⁻¹", power: "mW", efficiency: "%", targetError: "%",
+  step: "mm", contactStep: "mm", contactDistance: "mm", displayStep: "mm",
+  tilt: "°", azimuth: "°", sigma: "°", distance: "mm", sourceRadius: "mm", detectorRadius: "mm",
+};
+
 function openProject(input) {
   const tab = {
     model: normalize(input),
@@ -628,6 +645,7 @@ function openProject(input) {
   };
   tabs.push(tab);
   activate(tab);
+  if (input.meshType !== "Tetrahedral") notify("Converted to a fitted tetrahedral mesh. Check spacing and rerun before comparing results.");
 }
 function select(type, index = 0, changeView = true, view = "system") {
   if (type !== current.group && $("workspace").classList.contains("focus")) $("inspectorToggle").click();
@@ -749,19 +767,10 @@ function meshSummary() {
   const panel = $("meshSummary"),
     stats = current.plots.stats;
   if (!panel) return;
-  const { step, width, depth, solver } = current.model;
+  const { solver } = current.model;
   const limit = { P1: 25000, SP3: 9000, P3: 3500 }[solver];
   panel.innerHTML = "<h5>Mesh statistics</h5>";
-  if (!stats) {
-    if (step > 0 && width > 0 && depth > 0) {
-      const nodes = (Math.ceil(width / step) + 1) ** 2 * (Math.ceil(depth / step) + 1);
-      panel.insertAdjacentHTML(
-        "beforeend",
-        '<div class="meshEstimate">Cartesian estimate <b>' + nodes.toLocaleString() + " nodes</b></div>",
-      );
-    }
-    return;
-  }
+  if (!stats) return;
   panel.insertAdjacentHTML(
     "beforeend",
     `<div class="metrics"><div>Nodes<b>${stats.nodes.toLocaleString()}</b></div><div>Tetrahedra<b>${stats.elements.toLocaleString()}</b></div></div>
@@ -885,7 +894,7 @@ function render() {
     $("layerEffect").hidden = model.sample === "Uniform" || mode !== "volume";
     for (const control of document.querySelectorAll("[data-effect]"))
       control.setAttribute("aria-pressed", String(result.effect === control.dataset.effect));
-    $("isoValue").hidden = select.value !== "single";
+    $("isoBox").hidden = select.value !== "single";
     $("isoValue").value = current.thresholds?.[current.view] ?? "";
   }
   const headings = {
@@ -1000,7 +1009,7 @@ function render() {
     optical.innerHTML = "<h5>Optical properties</h5>";
     geometry.className = "inclusionGeometry";
     geometry.innerHTML =
-      '<h5>Geometry (mm)</h5><label class="shapePicker">Shape<select id="inclusionShape"><option>Sphere</option><option>Box</option></select></label>';
+      '<h5>Geometry</h5><label class="shapePicker">Shape<select id="inclusionShape"><option>Sphere</option><option>Box</option></select></label>';
     const shape = geometry.querySelector("select");
     shape.value = target.sizeX === undefined ? "Sphere" : "Box";
     shape.disabled = busy;
@@ -1094,15 +1103,14 @@ function render() {
     if (group === "Mesh") {
       if (["adapt", "monitor", "targetError", "maxPasses"].includes(key) && model.solver !== "P1") continue;
       if (["monitor", "targetError", "maxPasses"].includes(key) && model.adapt !== "Detector") continue;
-      if (key === "adapt" && model.meshType !== "Cartesian") fields.insertAdjacentHTML("beforeend", "<h5>Adaptive mesh · on Solve</h5>");
-      if (model.meshType === "Cartesian" && !["meshType", "step"].includes(key)) continue;
+      if (key === "adapt") fields.insertAdjacentHTML("beforeend", "<h5>Adaptive mesh · on Solve</h5>");
       if (model.refine === "None" && ["contactStep", "contactDistance"].includes(key)) continue;
       if (key === "step") {
         const presets = document.createElement("div");
         presets.id = "meshPresets";
         presets.setAttribute("role", "group");
         presets.setAttribute("aria-label", "Mesh resolution");
-        const local = model.meshType === "Tetrahedral" && model.refine !== "None";
+        const local = model.refine !== "None";
         const sizes = meshSizes[model.solver];
         const selected = sizes.findIndex(
           ([step, contact]) => step === model.step && (!local || contact === model.contactStep),
@@ -1129,8 +1137,7 @@ function render() {
           let path = "";
           for (let j = 0; j < n; j++) {
             path += "M" + j * d + " 0v30M0 " + j * d + "h30";
-            if (model.meshType === "Tetrahedral")
-              for (let k = 0; k < n; k++) path += "M" + j * d + " " + k * d + "l" + d + " " + d;
+            for (let k = 0; k < n; k++) path += "M" + j * d + " " + k * d + "l" + d + " " + d;
           }
           pick.insertAdjacentHTML(
             "afterbegin",
@@ -1166,11 +1173,11 @@ function render() {
     }
     const scale = fiber && key === "radius" ? 2 : key === "efficiency" ? 100 : 1;
     if (fiber && key === "radius") {
-      label.textContent = "Core diameter (mm)";
+      label.textContent = "Core diameter";
       label.dataset.setting = "coreDiameter";
     }
     if (fiber && key === "power") {
-      label.textContent = "Launched power (mW)";
+      label.textContent = "Launched power";
       label.dataset.setting = "launchedPower";
     }
     const displayed = scale === 1 ? property[key] : +(scale * property[key]).toPrecision(12);
@@ -1212,7 +1219,7 @@ function render() {
         if (details.isConnected) tab.displayGridOpen = details.open;
       };
       details.innerHTML = "<summary>Display grid</summary>";
-      label.append(input);
+      label.append(quantityInput(input, inputUnits[key]));
       details.append(label);
       fields.append(details);
     } else if (inclusion) {
@@ -1228,16 +1235,10 @@ function render() {
         sizeY: "Size Y",
         sizeZ: "Size Z",
       }[key];
-      const quantity = document.createElement("span");
-      quantity.className = "quantity";
-      quantity.append(input);
-      const unit = document.createElement("span");
-      unit.textContent = coefficient ? "mm⁻¹" : "mm";
-      quantity.append(unit);
-      label.append(quantity);
+      label.append(quantityInput(input, inputUnits[key]));
       (coefficient ? optical : geometry).append(label);
     } else {
-      label.append(input);
+      label.append(quantityInput(input, inputUnits[key]));
       fields.append(label);
     }
   }
@@ -1251,7 +1252,6 @@ function render() {
     for (const key of inclusion ? ["x", "y", "z"] : ["x", "y"]) {
       const label = fields.querySelector("[data-setting=" + key + "]");
       label.firstChild.textContent = key.toUpperCase();
-      if (inclusion) label.querySelector(".quantity span").remove();
       coordinates.append(label);
     }
     if (inclusion && target.sizeX !== undefined) {
@@ -1260,11 +1260,10 @@ function render() {
       geometry.append(sizes);
       for (const key of ["sizeX", "sizeY", "sizeZ"]) {
         const label = geometry.querySelector('[data-setting="' + key + '"]');
-        label.querySelector(".quantity span").remove();
         sizes.append(label);
       }
     }
-    if (!inclusion) coordinates.insertAdjacentHTML("beforebegin", "<h5>Position (mm)</h5>");
+    if (!inclusion) coordinates.insertAdjacentHTML("beforebegin", "<h5>Position</h5>");
     if (fiber) fiberSummary(fields, target, type, model.solver);
     geometryTools(fields, type, idx);
   }
@@ -1620,7 +1619,7 @@ async function display(view) {
   $("perspective").hidden = false;
   $("iso").textContent = "3D";
   if (tab.group === "Studies") return;
-  $("meshViews").hidden = view !== "mesh" || tab.model.meshType !== "Tetrahedral";
+  $("meshViews").hidden = view !== "mesh";
   $("meshFace").setAttribute("aria-pressed", String(!!tab.topMesh));
   $("mesh3D").setAttribute("aria-pressed", String(!tab.topMesh));
   const request = ++tab.displayRequest;
@@ -1765,7 +1764,7 @@ async function display(view) {
       } else plots[view] = data.figure;
     }
     if (!active()) return;
-    if (view === "mesh" && tab.model.meshType === "Tetrahedral" && !tab.topMesh) {
+    if (view === "mesh" && !tab.topMesh) {
       try {
         const renderer = await import("/studio-renderer.js");
         if (!active()) return;
@@ -1872,7 +1871,7 @@ async function display(view) {
       layout.uirevision = tab.model.name;
       appendPlotGeometry(tab, data);
     }
-    if (view === "mesh" && tab.model.meshType === "Tetrahedral") {
+    if (view === "mesh") {
       const edges = data.find((trace) => trace.name === "Tetrahedral edges");
       edges.line.color = document.documentElement.classList.contains("light") ? "#126697" : "#6bbcff";
       edges.opacity = 0.28;
@@ -2116,7 +2115,7 @@ function importText(text) {
       })
     )
       throw Error();
-    openProject(input);
+    openProject(model);
   } catch {
     notify("Unsupported MomentRT project file");
   }
@@ -2250,7 +2249,7 @@ const infoDescriptions = {
   "Element CSV": "Download the original tetrahedron centers, volumes and signed absorption sensitivity densities.",
   "Nodal CSV": "Download the selected detector’s adjoint values at the original mesh nodes.",
   parameter: "Choose the setting to vary. Separation places D1 along +x from S1 at the same y.",
-  series: "Enter up to 12 values separated by commas. Use the units shown beside the parameter.",
+  series: "Enter up to 12 values separated by commas. Use the units shown in the values box.",
   metric: "Switch between collected power and its share of total injected power without rerunning the study.",
   startStudy: "Compare detector responses. Sweeps of collection NA reuse the field at each fixed configuration.",
   stopStudy: "Cancel the current solve and keep completed runs.",
@@ -2271,7 +2270,6 @@ const infoDescriptions = {
   na: "Numerical aperture equals the coupling index times the sine of the cone half-angle.",
   couplingIndex: "Refractive index just outside the fiber. Its initial value follows the sample index.",
   power: "Set the optical power delivered into the sample by this source, in milliwatts.",
-  meshType: "Choose a fitted tetrahedral mesh or a regular Cartesian grid subdivided into tetrahedra.",
   step: "Set the target element size across the sample. Reduce it to check whether detector readings stabilize.",
   tilt: "Fiber tilt in the coupling medium from the surface normal. For collection the guide points back toward the sample.",
   azimuth: "Direction of the guide in the sample plane from +X toward +Y.",

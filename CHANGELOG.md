@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Use fitted tetrahedral meshes for every simulation. Older Cartesian projects open with a conversion notice and require a new solve.
+- Display physical units inside input fields, including study parameters and geometry coordinates.
+
 ## [0.5.0] - 2026-12-24
 
 - Use the shared Three.js renderer for tetrahedral mesh previews. Preserve the camera and reuse GPU buffers when switching between 3D edges and the top face.

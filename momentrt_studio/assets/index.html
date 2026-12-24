@@ -104,7 +104,7 @@
                 </select>
                 <button id="contrast" data-effect="inclusions" hidden>Inclusion effect</button>
                 <button id="layerEffect" data-effect="layers" hidden>Layer effect</button>
-                <input id="isoValue" type="number" step="any" placeholder="Auto" aria-label="Isosurface threshold" />
+                <span class="quantity" id="isoBox"><input id="isoValue" type="number" step="any" placeholder="Auto" aria-label="Isosurface threshold" /><span id="isoUnit"></span></span>
               </div>
               <div id="colorTools" hidden>
                 <label
@@ -182,10 +182,10 @@
               <label
                 >Vary<select id="parameter">
                   <option value="solver">Solver</option>
-                  <option value="step">Global mesh size (mm)</option>
-                  <option value="distance">S1 to D1 (mm)</option>
-                  <option value="power">S1 power (mW)</option>
-                  <option value="baseAbsorption">Base absorption (mm⁻¹)</option>
+                  <option value="step">Global mesh size</option>
+                  <option value="distance">S1 to D1</option>
+                  <option value="power">S1 power</option>
+                  <option value="baseAbsorption">Base absorption</option>
                 </select></label
               >
               <label
@@ -195,7 +195,7 @@
                   <option>Log</option>
                 </select></label
               >
-              <label><span id="seriesLabel">Values</span><input id="series" /></label>
+              <label><span id="seriesLabel">Values</span><span class="quantity"><input id="series" /><span id="seriesUnit"></span></span></label>
               <label
                 >Also vary<select id="secondKey">
                   <option value="">None</option>
@@ -209,7 +209,7 @@
                     <option>Log</option>
                   </select></label
                 >
-                <label><span id="labelB">Values</span><input id="seriesB" /></label
+                <label><span id="labelB">Values</span><span class="quantity"><input id="seriesB" /><span id="seriesBUnit"></span></span></label
                 ><label>Map<select id="mapDetector"></select></label>
               </div>
               <p>

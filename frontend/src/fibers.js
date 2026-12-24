@@ -61,7 +61,7 @@ const fiberExamples = [
 const fiberParameters = {
   sourceNA: { type: "sources", key: "na", label: "S1 launch NA", series: "0.22, 0.39, 0.5" },
   detectorNA: { type: "detectors", key: "na", label: "D1 collection NA", series: "0.22, 0.39, 0.5" },
-  efficiency: { type: "sources", key: "efficiency", label: "S1 coupling (%)", series: "50, 75, 100" },
+  efficiency: { type: "sources", key: "efficiency", label: "S1 coupling", series: "50, 75, 100" },
 };
 
 function fiberAngle(item) {
@@ -110,8 +110,8 @@ function fiberSummary(fields, item, type, solver) {
   details.open = !!tab.fiberOpen;
   details.ontoggle = () => { if (details.isConnected) tab.fiberOpen = details.open; };
   const labels = {
-    tilt: "Tilt (°)", azimuth: "Azimuth (°)", coreIndex: "Core index · 0 off",
-    beam: "Emission", sigma: "Angular σ (°)", centerWeight: "Axis radiance",
+    tilt: "Tilt", azimuth: "Azimuth", coreIndex: "Core index · 0 off",
+    beam: "Emission", sigma: "Angular σ", centerWeight: "Axis radiance",
     middleWeight: "Half-angle radiance", edgeWeight: "Rim radiance",
   };
   for (const key of fiberOptions(type)) {
@@ -137,7 +137,7 @@ function fiberSummary(fields, item, type, solver) {
       item[key] = value;
       edited();
     };
-    label.append(input);
+    label.append(quantityInput(input, inputUnits[key]));
     details.append(label);
   }
   const help = document.createElement("p");

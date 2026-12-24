@@ -215,6 +215,10 @@ function renderStudy() {
   $("axisB").hidden = !secondKey;
   $("spacing").parentElement.hidden = key === "solver";
   $("spacingB").parentElement.hidden = secondKey === "solver";
+  const unitA = inputUnits[inclusionParameters[key] ?? key] ?? "";
+  const unitB = inputUnits[inclusionParameters[secondKey] ?? secondKey] ?? "";
+  $("seriesUnit").textContent = unitA;
+  $("seriesBUnit").textContent = unitB;
   $("seriesLabel").textContent = study.spacing === "List" ? "Values" : "From, to, n";
   $("labelB").textContent = study.spacingB === "List" ? "Values" : "From, to, n";
   for (const id of ["secondKey", "parameter", "series", "seriesB", "spacing", "spacingB", "startStudy"])
@@ -237,8 +241,8 @@ function renderStudy() {
   if (!rows.length) {
     return;
   }
-  const label = $("parameter").selectedOptions[0].textContent;
-  const labelB = $("secondKey").selectedOptions[0].textContent;
+  const label = $("parameter").selectedOptions[0].textContent + (unitA ? " (" + unitA + ")" : "");
+  const labelB = $("secondKey").selectedOptions[0].textContent + (unitB ? " (" + unitB + ")" : "");
   const axisTitles = secondKey ? [label, labelB] : [label];
   const table = document.createElement("table");
   const head = table.createTHead().insertRow();
@@ -369,16 +373,16 @@ new ResizeObserver(() => {
   if ($("chart").data && $("chart").clientWidth) Plotly.Plots.resize($("chart"));
 }).observe($("chart"));
 for (const [key, title] of Object.entries({
-  baseScattering: "Background μs′ (mm⁻¹)",
-  sphereSizeX: "I1 box size X (mm)",
-  sphereSizeY: "I1 box size Y (mm)",
-  sphereSizeZ: "I1 box size Z (mm)",
-  sphereRadius: "I1 radius (mm)",
-  sphereDepth: "I1 depth (mm)",
-  sphereAbsorption: "I1 μa (mm⁻¹)",
-  sphereScattering: "I1 μs′ (mm⁻¹)",
-  detectorRadius: "D1 radius (mm)",
-  sourceRadius: "S1 radius (mm)",
+  baseScattering: "Background μs′",
+  sphereSizeX: "I1 box size X",
+  sphereSizeY: "I1 box size Y",
+  sphereSizeZ: "I1 box size Z",
+  sphereRadius: "I1 radius",
+  sphereDepth: "I1 depth",
+  sphereAbsorption: "I1 μa",
+  sphereScattering: "I1 μs′",
+  detectorRadius: "D1 radius",
+  sourceRadius: "S1 radius",
 }))
   $("parameter").add(new Option(title, key));
 for (const [key, spec] of Object.entries(fiberParameters)) $("parameter").add(new Option(spec.label, key));
@@ -464,6 +468,10 @@ $("sweepFile").onchange = async () => {
     const previous = current;
     importText(JSON.stringify({ model, momentrt: 3 }));
     if (previous === current) throw Error();
+    if (model.meshType !== "Tetrahedral") {
+      s.rows = [];
+      notify("Mesh converted to tetrahedra. Rerun this study to refresh its results.");
+    }
     current.study = {
       ...s,
       x,

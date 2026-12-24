@@ -15,7 +15,6 @@ class ProjectSettings:
     depth: float
     step: float
     display_step: float
-    mesh_type: Literal["Cartesian", "Tetrahedral"]
     refinement: str
     limit: int
 
@@ -103,18 +102,17 @@ class ProjectSettings:
         if nodes > limit:
             raise ValueError(f"Increase the mesh step. Studio limits {model} to {limit:,} grid nodes.")
 
-        mesh_type = project.get("meshType", "Cartesian")
-        if mesh_type not in ("Tetrahedral", "Cartesian"):
-            raise ValueError("Unknown mesh type.")
-        refinement = project.get("refine", "None") if mesh_type == "Tetrahedral" else "None"
+        if project.get("meshType", "Tetrahedral") != "Tetrahedral":
+            raise ValueError("Studio supports only fitted tetrahedral meshes.")
+        refinement = project.get("refine", "None")
         if refinement not in ("None", "Sources", "Detectors", "Both"):
             raise ValueError("Unknown contact refinement.")
         display_step = project.get("displayStep", 0.25)
-        if mesh_type == "Tetrahedral" and action in ("validate", "solve", "sensitivity"):
+        if action in ("validate", "solve", "sensitivity"):
             if not 0.01 <= display_step <= 100:
                 raise ValueError("Use display spacing of 0.01–100 mm.")
             display_shape = (math.ceil(width / display_step) + 1, math.ceil(depth / display_step) + 1)
             if display_shape[0] ** 2 * display_shape[1] > 100000 or max(display_shape) > 256:
                 raise ValueError("Increase display spacing. Limit the volume to 100,000 samples and 256 per axis.")
 
-        return cls(solver=model, width=width, depth=depth, step=step, display_step=display_step, mesh_type=mesh_type, refinement=refinement, limit=limit)
+        return cls(solver=model, width=width, depth=depth, step=step, display_step=display_step, refinement=refinement, limit=limit)

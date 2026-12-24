@@ -41,6 +41,8 @@ try:
         page.locator("#sections").get_by_text("Inclusions", exact=True).click()
         assert page.input_value("#inclusionShape") == "Sphere"
         page.locator(".objectRow").get_by_text("Inclusion 2").click()
+        assert page.locator(".coordinates .quantity span").all_text_contents() == ["mm"] * 6
+        assert page.locator("[data-setting=absorption] .quantity span").inner_text() == "mm⁻¹"
         assert page.input_value("#inclusionShape") == "Box"
         page.keyboard.down("Delete")
         page.keyboard.down("Delete")
@@ -58,6 +60,9 @@ try:
         page.click("#undo")
         assert page.input_value("#inclusionShape") == "Box"
         page.locator("#sections").get_by_text("Mesh", exact=True).click()
+        assert not page.locator("[data-setting=meshType]").count()
+        assert page.locator("[data-setting=step] .quantity span").inner_text() == "mm"
+        assert page.evaluate('normalize({...current.model, meshType: "Cartesian"}).meshType') == "Tetrahedral"
         mesh = page.get_by_label("Tetrahedral mesh", exact=True)
         mesh.wait_for()
         assert page.evaluate("meshDisplay.viewport.gl.info.render.lines > 0")
@@ -147,6 +152,7 @@ try:
         page.locator("#sections").get_by_text("Sources", exact=True).click()
         page.locator("summary").filter(has_text="Direction").first.click()
         page.select_option("[data-setting=beam] select", "1")
+        assert page.locator("[data-setting=tilt] .quantity span").inner_text() == "°"
         page.fill("[data-setting=tilt] input", "10")
         page.keyboard.press("Enter")
         assert page.input_value("[data-setting=sigma] input") == "5"
@@ -168,6 +174,7 @@ try:
         assert page.evaluate("current.result === null")
         page.locator("#sections").get_by_text("Studies", exact=True).click()
         page.select_option("#parameter", "power")
+        assert page.locator("#seriesUnit").inner_text() == "mW"
         page.fill("#series", "0.1, 0.2, 0.3")
         with page.expect_request("**/evaluate"):
             page.click("#startStudy")

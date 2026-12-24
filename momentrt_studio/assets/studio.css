@@ -1730,7 +1730,7 @@ body:has(#sceneMenu:popover-open) #sceneButton {
   gap: 5px;
   min-width: 0;
 }
-.inclusionEditor .quantity {
+.quantity {
   display: flex;
   align-items: center;
   border: 1px solid var(--line);
@@ -1738,20 +1738,25 @@ body:has(#sceneMenu:popover-open) #sceneButton {
   background: var(--area);
   min-width: 0;
 }
-.inclusionEditor .quantity:focus-within {
+.quantity:focus-within {
   border-color: var(--blue);
 }
-.inclusionEditor .quantity span {
+.quantity span {
   color: var(--mute);
   font-size: 11px;
   padding-right: 9px;
   white-space: nowrap;
 }
-.inclusionEditor .quantity input {
+.quantity span:empty {
+  display: none;
+}
+.quantity input {
+  min-width: 0;
+  appearance: textfield;
   border: 0;
   height: 32px;
   background: transparent;
-  padding: 0 0 0 9px;
+  padding: 0 7px;
   outline: none;
 }
 #fields.inclusionEditor details {
@@ -2445,8 +2450,21 @@ button {
   grid-template-columns: minmax(0, 1fr) 46%;
   font-size: 12px;
 }
-#fields.meshEditor [data-setting="meshType"] {
-  grid-template-columns: minmax(0, 1fr) 56%;
+.quantity input::-webkit-inner-spin-button,
+.quantity input::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+#fields .coordinates .quantity span {
+  padding-right: 5px;
+  font-size: 10px;
+}
+#fields .coordinates .quantity input {
+  padding-right: 2px;
+}
+#isoBox input {
+  width: 75px;
+  height: 26px;
 }
 #fields.meshEditor details {
   padding: 10px 0 0;
@@ -2457,7 +2475,6 @@ button {
   padding: 0;
 }
 #meshSummary .nodeLimit,
-#meshSummary .meshEstimate,
 #meshSummary .quality > div {
   display: grid;
   grid-template-columns: 1fr auto;

@@ -1,7 +1,10 @@
 """Integration checks for the local contact editor."""
 
 from __future__ import annotations
+from unittest.mock import patch
 import numpy as np
+import MomentRT
+from MomentRT.models.skin import ShimojoThreeLayer850nm
 import pytest
 import momentrt_studio.studio
 from MomentRT.transport.p1 import _PreparedDiffusion
@@ -68,6 +71,14 @@ def test_contact_workflow() -> None:
     assert readings[1] == pytest.approx(2 * readings[0], rel=1e-4)
 
 
+def test_studio_mesh_family() -> None:
+    """Check that the default mesh has fitted faces and reject Cartesian requests."""
+    preview = momentrt_studio.studio.evaluate(project=PROJECT, action="mesh")
+    assert preview["surface"]
+    with pytest.raises(ValueError, match="tetrahedral"):
+        momentrt_studio.studio.evaluate(project=dict(PROJECT, meshType="Cartesian"), action="mesh")
+
+
 def test_studio_limits() -> None:
     """Reject oversized requests and incorrect preset wavelengths before solving."""
     with pytest.raises(ValueError, match="mesh step"):
@@ -88,6 +99,7 @@ def test_multi_contact_study() -> None:
     disks = [{"x": -1, "y": y, "radius": 0.8, "power": 1} for y in (-1, 1)]
     project = {
         **PROJECT,
+        "displayStep": 0.5,
         "sources": disks,
         "detectors": [{"x": 1, "y": y, "radius": 0.8} for y in (-1, 1)],
         "spheres": [{"x": 0, "y": 0, "z": 2, "radius": 0.7, "absorption": 0.4, "scattering": 1}],
@@ -187,18 +199,18 @@ def test_refinement_limits() -> None:
         )
 
 
-@pytest.mark.parametrize("mesh_type", ["Cartesian", "Tetrahedral"])
-def test_studio_sensitivity(mesh_type: str) -> None:
+@pytest.mark.parametrize("mesh_settings", [{}, {"meshType": "Tetrahedral"}], ids=["default", "explicit"])
+def test_studio_sensitivity(*, mesh_settings: dict[str, str]) -> None:
     """Compare integrated D2 loss with a centered absorption difference.
 
     Parameters
     ----------
-    mesh_type : str
-        Studio mesh family for the uniform phantom.
+    mesh_settings : dict
+        Default or explicit tetrahedral selection.
     """
     project = dict(
         PROJECT,
-        meshType=mesh_type,
+        **mesh_settings,
         refine="Both",
         contactStep=0.35,
         contactDistance=0.3,
@@ -227,26 +239,26 @@ def test_studio_sensitivity_requires_p1_and_named_detector() -> None:
         momentrt_studio.studio.evaluate(project=PROJECT, action="sensitivity", detector="D2")
 
 
-@pytest.mark.parametrize("mesh_type", ["Cartesian", "Tetrahedral"])
+@pytest.mark.parametrize("mesh_settings", [{}, {"meshType": "Tetrahedral"}], ids=["default", "explicit"])
 @pytest.mark.parametrize("dimensions", [{"radius": 0.8}, {"sizeX": 1.4, "sizeY": 1.6, "sizeZ": 1.2}], ids=["sphere", "box"])
-def test_inclusion_effect(*, mesh_type: str, dimensions: dict[str, float]) -> None:
+def test_inclusion_effect(*, mesh_settings: dict[str, str], dimensions: dict[str, float]) -> None:
     """Check all three fields against a matched reference.
 
     Parameters
     ----------
-    mesh_type : str
-        Mesh family used for both optical configurations.
+    mesh_settings : dict
+        Default or explicit tetrahedral selection.
     dimensions : dict
         Sphere radius or full box side lengths in millimeters.
     """
     project = dict(
         PROJECT,
-        meshType=mesh_type,
+        **mesh_settings,
         sourceX=0,
         detectorX=2,
         spheres=[dict(x=1, y=0, z=1, absorption=0.6, scattering=1, **dimensions)],
     )
-    if mesh_type == "Tetrahedral" and "sizeX" in dimensions:
+    if "sizeX" in dimensions:
         # The offset box changes the fitted surface triangles. Resolve the
         # disk footprint before comparing the two mirrored reference points.
         project.update(refine="Both", contactStep=0.22, contactDistance=0.3)
@@ -303,18 +315,18 @@ def test_invalid_box(*, dimensions: dict[str, float]) -> None:
         momentrt_studio.studio.evaluate(project=dict(PROJECT, spheres=[inclusion]), action="mesh")
 
 
-@pytest.mark.parametrize("mesh_type", ["Cartesian", "Tetrahedral"])
-def test_layer_effect(*, mesh_type: str) -> None:
+@pytest.mark.parametrize("mesh_settings", [{}, {"meshType": "Tetrahedral"}], ids=["default", "explicit"])
+def test_layer_effect(*, mesh_settings: dict[str, str]) -> None:
     """Compare the layer reference with an optically matched upper layer.
 
     Parameters
     ----------
-    mesh_type : str
-        Mesh family shared by the original and the reference.
+    mesh_settings : dict
+        Default or explicit tetrahedral selection.
     """
     project = dict(
         PROJECT,
-        meshType=mesh_type,
+        **mesh_settings,
         sample="Layered",
         thickness=0.8,
         layerAbsorption=0.2,
@@ -338,7 +350,14 @@ def test_skin_layer_reference() -> None:
     skin = dict(PROJECT, sample="Skin", anisotropy=0.9)
     uniform = dict(skin, sample="Uniform", baseAbsorption=0.04, baseScattering=1.33)
     reference = momentrt_studio.studio.evaluate(project=skin, action="solve", reference="layers")
-    expected = momentrt_studio.studio.evaluate(project=uniform, action="solve")
+    # Fit the same interfaces as the reference so the only change is the optical medium.
+    width = skin["width"]
+    units = MomentRT.ureg
+    sample = ShimojoThreeLayer850nm(origin=(-width / 2, -width / 2, 0) * units.mm, size=(width, width, skin["depth"]) * units.mm)
+    fitted = MomentRT.TetrahedralMesh.from_sample(sample=sample, resolution=skin["step"] * units.mm)
+    mesh = MomentRT.TetrahedralMesh(points=fitted.points, tetrahedra=fitted.tetrahedra)
+    with patch("momentrt_studio.studio.build_mesh", return_value=mesh):
+        expected = momentrt_studio.studio.evaluate(project=uniform, action="solve")
     np.testing.assert_allclose(reference["grid"]["values"], expected["grid"]["values"], rtol=1e-10)
     with pytest.raises(ValueError, match="layered sample"):
         momentrt_studio.studio.evaluate(project=uniform, action="solve", reference="layers")

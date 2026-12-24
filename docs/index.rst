@@ -49,8 +49,10 @@ to center it or right-click to hide it. Reset the camera with **3D**.
 Use **Perspective** to change the projection. Drag the left viewport edge
 to resize the inspector. Use the arrow on that edge to hide or show it. Undo and redo apply to edits.
 The browser can restore unsaved settings on the next visit. Version 1
-projects open with contacts at y = 0. Versions 1 and 2 retain their
-Cartesian mesh. New saves use version 3.
+projects open with contacts at y = 0. Projects saved with a Cartesian grid open with a
+fitted tetrahedral mesh at the original global spacing, with local and
+adaptive refinement off. Recheck convergence after conversion. Imported
+studies retain their settings and require a new run to populate results. New saves use version 3.
 
 Optical fibers
 ~~~~~~~~~~~~~~
@@ -136,7 +138,7 @@ size when running mesh studies.
 
 Choose **Coarse**, **Medium**, **Fine** or **Extra Fine** to update the mesh preview.
 The table gives global and contact targets in millimeters. Only the
-global target applies to Cartesian meshes or when refinement is off.
+global target applies when refinement is off.
 
 ======  ===========  ===========  ===========  ===========
 Solver  Coarse       Medium       Fine         Extra Fine
@@ -167,8 +169,7 @@ Studio falls back to the Plotly mesh preview.
 The mean ratio is 12 (3 V)^(2/3) divided by the sum of
 the six squared edge lengths for volume V. It ranges from zero for a
 degenerate element to one for a regular tetrahedron. Shape quality alone
-cannot establish convergence. The Cartesian option retains its grid-line
-preview and six tetrahedra per cell.
+cannot establish convergence.
 
 Inspecting results
 ~~~~~~~~~~~~~~~~~~
@@ -214,13 +215,12 @@ total injected power as its denominator.
 or comparison on screen. Expand **Diagnostics** for sampling warnings,
 mesh counts, residuals and the full report.
 
-For fitted meshes, ordinary fluence depth profiles evaluate the original FEM field at
-101 depths beneath each source center with all sources active. Cartesian
-profiles use the nearest grid column. In Fluence, **Raw data** writes the original nodal coordinates in mm
+Ordinary fluence depth profiles evaluate the original FEM field at
+101 depths beneath each source center with all sources active. In Fluence, **Raw data** writes the original nodal coordinates in mm
 and fluence in W/m². Inspect sampling warnings and the full report.
 
 The **Studies** tab varies one or two parameters, including the solver and mesh size.
-Enter up to 12 comma-separated values and select **Run study**. Switch
+Use the units inside the values box. Enter up to 12 comma-separated values and select **Run study**. Switch
 between coupling and collected power without repeating the solves.
 The CSV contains both quantities for every detector. Results stay with
 the open project until you change its model or study inputs. Separation
@@ -362,8 +362,7 @@ Studio interpolates nodal values directly inside each intersected
 tetrahedron, including for layer and inclusion effects. The mesh and
 contact steps set the sampling density, capped at 481 points per axis.
 The 3D display step does not limit these sections. Finer sampling cannot
-recover features unresolved by the mesh. Cartesian models and differences
-between separate projects use their existing display grids.
+recover features unresolved by the mesh. Differences between separate projects use their existing display grids.
 Its 3D outline and hover marker track the chosen plane in volume mode.
 The bottom panel groups power and detector measurements on the left
 and field profiles on the right. **Energy** shows absolute power and

@@ -100,12 +100,12 @@ for index, inclusion in enumerate(project["spheres"], start=1):
         sample.add_structures(MomentRT.Sphere(center=center, radius=inclusion["radius"] * units.mm, name=name, material=material))
 
 sources, detectors = build_contacts(project=project, sample=sample)
-mesh = MomentRT.${model.meshType === "Cartesian" ? "Cartesian" : "Tetrahedral"}Mesh.from_sample(
+mesh = MomentRT.TetrahedralMesh.from_sample(
     sample=sample,
     resolution=project["step"] * units.mm,
 )
 ${
-  model.meshType === "Tetrahedral" && model.refine !== "None"
+  model.refine !== "None"
     ? `mesh.refine_near(
     objects=${model.refine === "Both" ? "[*sources, *detectors.values()]" : model.refine === "Sources" ? "sources" : "list(detectors.values())"},
     resolution=project["contactStep"] * units.mm,
@@ -126,7 +126,7 @@ simulation = MomentRT.Simulation(
 report = simulation.validate()
 if not report.valid:
     raise ValueError(report.summary())
-if project["adapt"] == "Detector" and project["meshType"] == "Tetrahedral" and project["solver"] == "P1":
+if project["adapt"] == "Detector" and project["solver"] == "P1":
     scan = simulation.run_adaptive(detector=f"D{project['monitor'] or 1}", all_detectors=project["monitor"] == 0, per_source=True, tolerance=project["targetError"]/100,
                                    max_iterations=project["maxPasses"], max_nodes=25000, refine_interfaces=True)
     result = scan.result
@@ -261,7 +261,7 @@ function plotAnalysis(box, key) {
           if (Number.isFinite(input.valueAsNumber)) coordinates[i] = input.valueAsNumber;
           dashboard();
         };
-        label.append(input);
+        label.append(quantityInput(input, "mm"));
         controls.append(label);
       }
       if (key === "Line" && scene.field && !$("stage").hidden)
@@ -488,7 +488,7 @@ function geometryTools(fields, type, index) {
   if (type === "detectors") {
     section.insertAdjacentHTML(
       "beforeend",
-      '<label>Pattern<select id="pattern"><option>Circle</option><option>Rectangle</option></select></label><label>Count<input id="count" type="number" value="4" min="2" max="16"></label><label>Radius / pitch (mm)<input type="number" id="pitch" step=".1" value="1.8"></label><p>Replace the selected detector with an array centered at x = y = 0.</p>',
+      '<label>Pattern<select id="pattern"><option>Circle</option><option>Rectangle</option></select></label><label>Count<input id="count" type="number" value="4" min="2" max="16"></label><label>Radius / pitch<span class="quantity"><input type="number" id="pitch" step=".1" value="1.8"><span>mm</span></span></label><p>Replace the selected detector with an array centered at x = y = 0.</p>',
     );
     button(section, "Create array", () => {
       const n = +$("count").value,
