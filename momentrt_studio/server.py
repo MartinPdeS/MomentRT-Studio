@@ -32,6 +32,7 @@ class StudioHandler(BaseHTTPRequestHandler):
         "/simulation-api.js": ("text/javascript", "simulation-api.js"),
         "/sections.js": ("text/javascript", "sections.js"),
         "/matrix.js": ("text/javascript", "matrix.js"),
+        "/scientific-studio.js": ("text/javascript", "scientific-studio.js"),
         "/studio.js": ("text/javascript", "studio.js"),
         "/studies.js": ("text/javascript", "studies.js"),
         "/fibers.js": ("text/javascript", "fibers.js"),

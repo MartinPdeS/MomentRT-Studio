@@ -1,0 +1,14 @@
+{
+  "Scientific-Renderer": {
+    "version": "0.1.0",
+    "files": {
+      "../momentrt_studio/assets/studio-renderer.js": "3cb5dbfafe934a8953c1a8e590645cb5959b1bc46c39ea154df6f2fd2eb82dfc"
+    }
+  },
+  "Scientific-Studio": {
+    "version": "0.1.0",
+    "files": {
+      "src/scientific-studio.js": "a49cc557b2f372f28cfa26c724317898714ffb61436685b7b67fe8dbe44b689a"
+    }
+  }
+}

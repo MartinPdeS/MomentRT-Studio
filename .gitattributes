@@ -3,3 +3,6 @@ docs/** linguist-documentation
 momentrt_studio/assets/** linguist-generated
 frontend/package-lock.json linguist-generated
 momentrt_studio/assets/studio-renderer.js text eol=lf
+
+frontend/shared.json linguist-generated
+frontend/src/scientific-studio.js linguist-generated

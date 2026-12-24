@@ -1,0 +1,25 @@
+/*!
+MIT License
+
+Copyright (c) 2026 Martin Poinsinet de Sivry-Houle
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+*/
+"use strict";var ScientificStudio=(()=>{var d=Object.defineProperty;var k=Object.getOwnPropertyDescriptor;var v=Object.getOwnPropertyNames;var V=Object.prototype.hasOwnProperty;var O=(t,e)=>{for(var r in e)d(t,r,{get:e[r],enumerable:!0})},P=(t,e,r,s)=>{if(e&&typeof e=="object"||typeof e=="function")for(let n of v(e))!V.call(t,n)&&n!==r&&d(t,n,{get:()=>e[n],enumerable:!(s=k(e,n))||s.enumerable});return t};var S=t=>P(d({},"__esModule",{value:!0}),t);var $={};O($,{choiceMode:()=>U,displayQuantity:()=>M,evaluate:()=>p,expressions:()=>W,formatQuantity:()=>j,parseQuantity:()=>A,readLightTheme:()=>F,saveTheme:()=>K});var y={nm:.001,um:1,\u00B5m:1,mm:1e3,m:1e6},E=/(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?|[a-zA-Z_µ]\w*|[^\s]/g;function p(t,e,r=y,s=E){if(t.length>180)throw Error("Expression too long");let n=t.match(s)??[],i=0;function o(m=0){let c=n[i++],a;if(c==="("){if(a=o(),n[i++]!==")")throw Error("Expected )")}else if(c==="-"||c==="+"){let[f,g]=o(3);a=[c==="-"?-f:f,g]}else if(e.has(c))a=e.get(c);else if(Number.isFinite(Number(c)))a=Object.hasOwn(r,n[i])?[Number(c)*r[n[i++]],1]:[Number(c),0];else throw Error("Unknown parameter "+(c??""));for(;i<n.length;){let f=n[i],g=f==="+"||f==="-"?1:f==="*"||f==="/"?2:0;if(g<=m)break;i++;let[h,b]=o(g);if(g===1&&a[1]!==b)throw Error("Different dimensions cannot be added");a=f==="*"?[a[0]*h,a[1]+b]:f==="/"?[a[0]/h,a[1]-b]:[a[0]+(f==="+"?h:-h),b]}if(!Number.isFinite(a[0]))throw Error("Non-finite result");return a}let u=o();if(i!==n.length||!Number.isFinite(u[0]))throw Error("Invalid expression: "+t);return u}function W(t){let e=new Map,r=new Map;for(let i of t.split(`
+`).filter(o=>o.trim())){let o=i.match(/^\s*([A-Za-z_]\w*)\s*=\s*(.+)$/);if(!o||r.has(o[1])||Object.hasOwn(y,o[1]))throw Error("Use unique names, one per line");r.set(o[1],o[2])}let s=new Set;function n(i){if(e.has(i))return;if(s.has(i))throw Error("Circular parameter reference involving "+i);s.add(i);let o=r.get(i);for(let u of o.match(E)??[])r.has(u)&&n(u);e.set(i,p(o,e)),s.delete(i)}for(let i of r.keys())n(i);return{vars:e,length:i=>{let[o,u]=p(i,e);if(u!==1)throw Error("Use a length, e.g. 500 nm");return+o.toPrecision(12)}}}var x=["a","f","p","n","\xB5","m","","k","M","G","T","P","E"],l=new Map;for(let t of["m","s","Hz","V","A","C","W","J","Pa","V/m","A/m\xB2","C/m\xB2","S/m","W/m\xB2","W/m\xB3","W/m K","W/m/K","W/m\xB2/K","J/m\xB3/K","m/V"])x.forEach((e,r)=>l.set(e+t,{symbol:t,index:r}));function N(t,e){if(!e||!t)return t;let[r,s="0"]=String(t).split("e");return+(r+"e"+(Number(s)+e))}function M(t,e,r=0){let s=l.get(e),n=Math.max(Math.abs(t),Math.abs(r));if(!s||!Number.isFinite(t)||!n||n>=.1&&n<1e3)return{value:t,unit:e};let i=Number(n.toExponential().split("e")[1]),o=Math.max(0,Math.min(x.length-1,s.index+Math.floor(i/3)));return{value:N(t,(s.index-o)*3),unit:x[o]+s.symbol}}function w(t,e,r){let s=t.trim().match(/^([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\s*(.*)$/);if(!s)return NaN;let n=Number(s[1]),i=s[2]||e;if(i===r)return n;let o=l.get(i.replace(/^u/,"\xB5")),u=l.get(r);if(!o||!u||o.symbol!==u.symbol)return NaN;let m=N(n,(o.index-u.index)*3);return n&&!m?NaN:m}function A(t,e,r){let s=w(t,e,r);if(!Number.isNaN(s))return s;let n={};r&&(n[r]=1);let i=l.get(r);if(i)for(let[m,c]of l)c.symbol===i.symbol&&(n[m]=N(1,(c.index-i.index)*3),m.startsWith("\xB5")&&(n["u"+m.slice(1)]=n[m]));let o=Object.keys(n).map(m=>m.replace(/[.*+?^\$\{\}()|[\]\\]/g,"\\$&")),u=new RegExp([/(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/.source,...o,/\S/.source].join("|"),"g");try{let[m,c]=p(t.replaceAll("\xD7","*").replaceAll("\u2212","-"),new Map,n,u);return c===1?+m.toPrecision(14):c!==0||t.match(u)?.some(a=>Object.hasOwn(n,a))?NaN:w(String(+m.toPrecision(14)),e,r)}catch{return NaN}}function j(t,e,r=7){let s=M(+t.toPrecision(r),e);return(s.value+" "+s.unit).trim()}function F(t){try{return localStorage.getItem(t)==="light"}catch{return!1}}function K(t,e){try{localStorage.setItem(t,e?"light":"dark")}catch{}}function U(t,e,r=2){return t?t>r?"menu":t===1&&e?"fixed":"buttons":"empty"}return S($);})();

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Use pinned Scientific-Renderer and Scientific-Studio bundles. Display injected power using automatic SI prefixes.
+
 ## [0.7.0] - 2026-12-24
 
 - Align the viewport and responsive status bar with OptiFEM Studio. Add corner camera controls and PNG export.

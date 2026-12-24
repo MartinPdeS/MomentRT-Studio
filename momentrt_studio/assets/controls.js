@@ -7,7 +7,8 @@ function showChoices(menu) {
   let group = menu.nextElementSibling;
   if (!group?.classList.contains("shortChoices")) group = null;
   const limit = menu.closest("[data-setting=solver],[data-setting=sample]") ? 3 : 2;
-  if (!options.length || options.length > limit || !options.includes(menu.selectedOptions[0])) {
+  const mode = ScientificStudio.choiceMode(options.length, true, limit);
+  if (mode === "empty" || mode === "menu" || !options.includes(menu.selectedOptions[0])) {
     group?.remove();
     menu.classList.remove("compactChoice");
     return;
@@ -24,7 +25,7 @@ function showChoices(menu) {
   }
   group.dataset.signature = signature;
   group.replaceChildren();
-  if (options.length === 1) {
+  if (mode === "fixed") {
     group.textContent = options[0].text;
     return;
   }

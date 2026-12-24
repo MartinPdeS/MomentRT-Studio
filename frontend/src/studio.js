@@ -1378,7 +1378,7 @@ function render() {
       input.className = "inputPower";
       input.textContent = "Injected power";
       const amount = document.createElement("b");
-      amount.textContent = +total.toPrecision(5) + " µW";
+      amount.textContent = ScientificStudio.formatQuantity(total, "µW", 5);
       input.append(amount);
       fields.append(input);
     }
@@ -2131,10 +2131,10 @@ function theme(light) {
     display(current.view);
   }
 }
-theme(localStorage.getItem("momentrt-theme") === "light");
+theme(ScientificStudio.readLightTheme("momentrt-theme"));
 $("theme").onclick = () => {
   const light = !document.documentElement.classList.contains("light");
-  localStorage.setItem("momentrt-theme", light ? "light" : "dark");
+  ScientificStudio.saveTheme("momentrt-theme", light);
   theme(light);
 };
 $("back").onclick = () => home(true);
