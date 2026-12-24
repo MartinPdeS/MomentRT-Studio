@@ -8,7 +8,7 @@
 | momentrt\_studio/contacts.py      |       49 |        5 |       32 |        5 |     87.65% |50, 58, 60, 63, 78 |
 | momentrt\_studio/meshing.py       |       43 |        2 |       20 |        2 |     93.65% |    50, 90 |
 | momentrt\_studio/models.py        |       83 |       10 |       58 |       10 |     85.82% |38, 49, 66, 71, 74, 86, 88, 99, 109, 113 |
-| momentrt\_studio/server.py        |      119 |       60 |       30 |        4 |     46.31% |52-64, 89-\>91, 96, 101, 111-134, 145, 155-160, 164, 169-183 |
+| momentrt\_studio/server.py        |      119 |       60 |       30 |        4 |     46.31% |53-65, 90-\>92, 97, 102, 112-135, 146, 156-161, 165, 170-184 |
 | momentrt\_studio/studio.py        |      191 |       11 |      102 |       12 |     92.15% |73, 97, 102, 104, 140, 181, 184, 266, 275, 278, 287, 292-\>307 |
 | momentrt\_studio/visualization.py |       38 |        0 |        6 |        1 |     97.73% |   74-\>88 |
 | momentrt\_studio/worker.py        |       20 |       14 |        0 |        0 |     30.00% |     18-31 |
