@@ -25,3 +25,14 @@ Update `readme.yml` and run `make readme` with the maintenance package pinned in
 ## Pull requests
 
 Explain how to reproduce the issue and list the checks you ran. Include screenshots for interface changes. For numerical changes, include the model inputs with units, the reference result and the tolerance used for comparison. Add user-visible changes under Unreleased in `CHANGELOG.md`.
+
+### Shared 3D renderer
+
+The mesh adapter in `frontend/src/mesh-display.js` converts millimetres and
+positive-down sample depths into centered GPU buffers. Edit the renderer
+itself in OptiFEM-Studio/frontend/renderer. After installing the OptiFEM
+frontend development dependencies, run `node frontend/sync-renderer.mjs`
+here. An optional argument selects a different renderer source directory.
+Commit `frontend/renderer.json` and `momentrt_studio/assets/studio-renderer.js`
+together. The pin lets `make frontend-check` verify the module independently.
+Use `make browser` to test the camera and mesh modes.

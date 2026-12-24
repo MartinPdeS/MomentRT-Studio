@@ -2767,3 +2767,22 @@ button {
   font-size: 11px;
   color: var(--mute);
 }
+
+#meshViewport {
+  position: relative;
+  min-height: 0;
+  flex: 1;
+  overflow: hidden;
+  background: radial-gradient(ellipse at center, var(--raised), var(--area) 74%);
+}
+#meshViewport canvas {
+  display: block;
+}
+#meshCaption {
+  position: absolute;
+  left: 16px;
+  top: 12px;
+  color: var(--mute);
+  font-size: 12px;
+  pointer-events: none;
+}

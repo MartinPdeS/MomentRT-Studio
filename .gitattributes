@@ -2,3 +2,4 @@
 docs/** linguist-documentation
 momentrt_studio/assets/** linguist-generated
 frontend/package-lock.json linguist-generated
+momentrt_studio/assets/studio-renderer.js text eol=lf

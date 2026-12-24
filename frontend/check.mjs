@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { Script } from "node:vm";
@@ -18,7 +19,10 @@ for (const name of files.filter((file) => file.endsWith(".js"))) {
 if (process.argv.includes("--assets")) {
   const assets = new URL("../momentrt_studio/assets/", import.meta.url);
   const expected = ["index.html", ...files.filter((name) => /\.(js|css|svg)$/.test(name))];
-  assert.deepEqual(readdirSync(assets).sort(), expected.sort(), "Unexpected or missing bundled assets");
+  const renderer = readFileSync(new URL("studio-renderer.js", assets));
+  const pin = JSON.parse(readFileSync(new URL("./renderer.json", import.meta.url)));
+  assert.equal(createHash("sha256").update(renderer).digest("hex"), pin.sha256, "Renderer differs from frontend/renderer.json");
+  assert.deepEqual(readdirSync(assets).sort(), [...expected, "studio-renderer.js"].sort(), "Unexpected or missing bundled assets");
   for (const name of expected) {
     const original = new URL(name, name === "index.html" ? import.meta.url : source);
     assert(readFileSync(original).equals(readFileSync(new URL(name, assets))), "Run npm run build to update " + name);

@@ -158,7 +158,13 @@ not start a solve.
 The wireframe shows up to 25,000 edges from the generated mesh. Statistics
 use every element. Select **Top face** to inspect all boundary triangles
 under the source and detector disks. Select **3D edges** to return to the
-wireframe. The mean ratio is 12 (3 V)^(2/3) divided by the sum of
+wireframe. Drag to orbit and scroll to zoom. **Top** looks down through
+the entire mesh. **Front** shows the depth profile and **Iso** resets
+the view. Switching to the top face and back preserves the 3D camera.
+The shared Three.js viewer loads locally on demand. If it cannot start,
+Studio falls back to the Plotly mesh preview.
+
+The mean ratio is 12 (3 V)^(2/3) divided by the sum of
 the six squared edge lengths for volume V. It ranges from zero for a
 degenerate element to one for a regular tetrahedron. Shape quality alone
 cannot establish convergence. The Cartesian option retains its grid-line

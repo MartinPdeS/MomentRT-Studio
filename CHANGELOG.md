@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Use the shared Three.js renderer for tetrahedral mesh previews. Preserve the camera and reuse GPU buffers when switching between 3D edges and the top face.
+
 ## [0.4.1] - 2026-12-23
 
 - Document the browser workflow in the generated README and add software citation metadata.

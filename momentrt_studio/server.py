@@ -36,6 +36,8 @@ class StudioHandler(BaseHTTPRequestHandler):
         "/studies.js": ("text/javascript", "studies.js"),
         "/fibers.js": ("text/javascript", "fibers.js"),
         "/analysis.js": ("text/javascript", "analysis.js"),
+        "/mesh-display.js": ("text/javascript", "mesh-display.js"),
+        "/studio-renderer.js": ("text/javascript", "studio-renderer.js"),
         "/viewport.js": ("text/javascript", "viewport.js"),
     }
     computation = Lock()

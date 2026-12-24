@@ -805,6 +805,7 @@ function render() {
       tab.study?.controller?.abort();
       tab.result?.matrixController?.abort();
       tab.study?.resume?.();
+      meshDisplay.close(tab);
       tabs = tabs.filter((t) => t !== tab);
       activate(tab === current ? tabs.at(-1) : current);
     }).title = "Close project";
@@ -1615,6 +1616,9 @@ async function display(view) {
   tab.iso = !!tab.surfaces?.[view];
   tab.threshold = tab.thresholds?.[view] ?? null;
   scene.unpair();
+  $("meshViewport").hidden = true;
+  $("perspective").hidden = false;
+  $("iso").textContent = "3D";
   if (tab.group === "Studies") return;
   $("meshViews").hidden = view !== "mesh" || tab.model.meshType !== "Tetrahedral";
   $("meshFace").setAttribute("aria-pressed", String(!!tab.topMesh));
@@ -1761,6 +1765,25 @@ async function display(view) {
       } else plots[view] = data.figure;
     }
     if (!active()) return;
+    if (view === "mesh" && tab.model.meshType === "Tetrahedral" && !tab.topMesh) {
+      try {
+        const renderer = await import("/studio-renderer.js");
+        if (!active()) return;
+        $("plot").hidden = true;
+        $("meshViewport").hidden = false;
+        meshDisplay.show(renderer, tab);
+        $("camera").hidden = false;
+        $("perspective").hidden = true;
+        $("iso").textContent = "Iso";
+        $("message").textContent = "";
+        return;
+      } catch (error) {
+        if (!active()) return;
+        $("meshViewport").hidden = true;
+        $("plot").hidden = false;
+        notify(error.message + " Using Plotly.");
+      }
+    }
     const { data, layout } = structuredClone(plots[view]);
     const style = getComputedStyle(document.documentElement);
     const color = style.getPropertyValue("--ink"),
@@ -2030,9 +2053,9 @@ $("mesh3D").onclick = () => {
   current.topMesh = false;
   display("mesh");
 };
-$("iso").onclick = () => scene.reset();
-$("topView").onclick = () => scene.reset("top");
-$("front").onclick = () => scene.reset("front");
+$("iso").onclick = () => $("meshViewport").hidden ? scene.reset() : meshDisplay.rig.focus("iso");
+$("topView").onclick = () => $("meshViewport").hidden ? scene.reset("top") : meshDisplay.rig.focus("z");
+$("front").onclick = () => $("meshViewport").hidden ? scene.reset("front") : meshDisplay.rig.focus("y");
 new ResizeObserver(() => {
   if ($("plot").data && $("plot").clientWidth) Plotly.Plots.resize($("plot"));
 }).observe($("plot"));

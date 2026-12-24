@@ -415,13 +415,7 @@ class Workbench {
     if (!plots.edgePoints) {
       const trace = plots.mesh?.data.find((item) => item.name?.toLowerCase().includes("edge"));
       if (!trace) return;
-      // Plotly can serialize float coordinates as base64 typed arrays.
-      plots.edgePoints = ["x", "y", "z"].map((axis) => {
-        const values = trace[axis];
-        if (!values.bdata) return values;
-        const bytes = Uint8Array.from(atob(values.bdata), (c) => c.charCodeAt(0));
-        return values.dtype === "f8" ? new Float64Array(bytes.buffer) : new Float32Array(bytes.buffer);
-      });
+      plots.edgePoints = ["x", "y", "z"].map(axis => meshColumn(trace[axis]));
     }
     const [x, y, z] = plots.edgePoints;
     const ctx = this.ctx;
