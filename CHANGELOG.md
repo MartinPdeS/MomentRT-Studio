@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-24
+
 - Align the viewport and responsive status bar with OptiFEM Studio. Add corner camera controls and PNG export.
 - Move the inspector to the right and keep mesh counts, diagnostics and contextual help in the footer.
 - Add separate move, scale and measurement tools, box face extensions and per-project camera settings.
@@ -50,7 +52,8 @@
 - Add axis-aligned box inclusions and eight examples for comparing orientation, depth, material contrast and contact layouts.
 - Compare layer contrast against the background material with the same fitted mesh and inclusions.
 
-[Unreleased]: https://github.com/MartinPdeS/MomentRT-Studio/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/MartinPdeS/MomentRT-Studio/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/MartinPdeS/MomentRT-Studio/releases/tag/v0.7.0
 [0.6.0]: https://github.com/MartinPdeS/MomentRT-Studio/releases/tag/v0.6.0
 [0.5.0]: https://github.com/MartinPdeS/MomentRT-Studio/releases/tag/v0.5.0
 [0.4.1]: https://github.com/MartinPdeS/MomentRT-Studio/releases/tag/v0.4.1
