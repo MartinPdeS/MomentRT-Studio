@@ -662,7 +662,10 @@ function select(type, index = 0, changeView = true, view = "system") {
   current.index = index;
   if (changeView) current.view = type === "Mesh" ? "mesh" : view;
   render();
-  $("inspectorScroll").scrollTop = 0;
+  const panel = $("inspectorScroll");
+  panel.scrollTop = 0;
+  const active = panel.querySelector(".objectRow.active");
+  if (active) ScientificStudio.revealRow(panel, active);
   if (changeView) display(current.view);
   else scene.draw();
 }
@@ -1151,7 +1154,7 @@ function render() {
           "<h5>Resolution" + (selected < 0 ? "<span>Custom</span>" : "") + "</h5>",
         );
         fields.append(presets);
-        for (const [i, name] of ["Coarse", "Medium", "Fine", "Extra Fine"].entries()) {
+        for (const [i, {name,path}] of ScientificStudio.meshPresets.entries()) {
           const [step, contactStep] = sizes[i];
           const pick = button(presets, name, () => {
             if (i === selected || current.busy) return;
@@ -1160,16 +1163,9 @@ function render() {
           pick.setAttribute("aria-pressed", String(i === selected));
           pick.disabled = !!busy;
           pick.title = name + " · " + step + " mm" + (local ? " / " + contactStep + " mm at contacts" : "");
-          const n = [2, 3, 5, 7][i],
-            d = 30 / n;
-          let path = "";
-          for (let j = 0; j < n; j++) {
-            path += "M" + j * d + " 0v30M0 " + j * d + "h30";
-            for (let k = 0; k < n; k++) path += "M" + j * d + " " + k * d + "l" + d + " " + d;
-          }
           pick.insertAdjacentHTML(
             "afterbegin",
-            `<svg viewBox="-1 -1 32 32" width="19" height="19" aria-hidden="true"><path d="${path}M30 0V30H0" stroke="currentColor" fill="none" stroke-width="1.25"/></svg>`,
+            `<svg viewBox="-1 -1 32 32" width="19" height="19" aria-hidden="true"><path d="${path}" stroke="currentColor" fill="none" stroke-width="1.25"/></svg>`,
           );
         }
       }
@@ -2067,7 +2063,10 @@ async function compute(action) {
   if (current === tab) {
     if ($("workspace").classList.contains("focus")) $("inspectorToggle").click();
     render();
-    $("inspectorScroll").scrollTop = 0;
+    const panel = $("inspectorScroll");
+  panel.scrollTop = 0;
+  const active = panel.querySelector(".objectRow.active");
+  if (active) ScientificStudio.revealRow(panel, active);
     display(tab.view);
   }
 }
@@ -2475,27 +2474,18 @@ function commandMenu(entries) {
     query = $("query"),
     matches = $("matches");
   query.value = "";
-  query.oninput = () => {
-    matches.replaceChildren();
-    for (const [name, action] of entries)
-      if (name.toLowerCase().includes(query.value.toLowerCase()))
-        button(matches, name, () => {
-          dialog.close();
-          action();
-        });
-  };
-  dialog.onkeydown = (e) => {
-    if (e.key === "Enter" && e.target === query) matches.firstChild?.click();
-    if (["ArrowUp", "ArrowDown"].includes(e.key)) {
-      e.preventDefault();
-      const index = Array.from(matches.children).indexOf(document.activeElement);
-      matches.children[index + (e.key === "ArrowUp" ? -1 : 1)]?.focus();
-      if (index === 0 && e.key === "ArrowUp") query.focus();
+  if (dialog.onclose) dialog.onclose();
+  dialog.showModal();
+  const dispose = ScientificStudio.bindCommands(query, matches, entries.map(([name]) => name), index => {
+    dialog.close();
+    entries[index][1]();
+  });
+  dialog.onclose = () => {
+    if (!dialog.open) {
+      dispose();
+      dialog.onclose = null;
     }
   };
-  query.oninput();
-  dialog.showModal();
-  query.focus();
 }
 document.addEventListener("keydown", (event) => {
   if (
@@ -2505,12 +2495,27 @@ document.addEventListener("keydown", (event) => {
     event.defaultPrevented ||
     event.isComposing ||
     event.target.isContentEditable ||
-    event.target.matches("input,select,textarea")
+    (event.target.matches("input,select,textarea") && !((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k"))
   )
     return;
   const key = event.key.toLowerCase();
   if (event.metaKey || event.ctrlKey) {
-    if (key === "enter") $("run").click();
+    if (key === "k") {
+      const entries = Array.from($("sections").querySelectorAll("button:not(:disabled)"), tab => [tab.textContent.trim(), () => tab.click()]);
+      for (const [type, name] of Object.entries(types)) {
+        if (!current.busy && current.model[type].length < 16) entries.push(["Add " + name, () => addObject(type)]);
+        current.model[type].forEach((item, index) => entries.push([
+          "Select · " + (item.label || name) + " · " + (index+1), () => select(type, index)
+        ]));
+      }
+      for (const id of ["run", "check", "undo", "redo", "save", "inspectorToggle"]) {
+        const control = $(id);
+        if (!control.disabled && control.getClientRects().length) entries.push([
+          control.getAttribute("aria-label") || control.title || control.textContent.trim() || id, () => control.click()
+        ]);
+      }
+      commandMenu(entries);
+    } else if (key === "enter") $("run").click();
     else if (
       key === "c" &&
       current.selection &&

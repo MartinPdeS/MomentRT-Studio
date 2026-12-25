@@ -109,8 +109,5 @@ $("captureView").onclick = () => {
     if (rect.width && rect.height && layer.width && layer.height)
       context.drawImage(layer, rect.left - bounds.left, rect.top - bounds.top, rect.width, rect.height);
   }
-  const link = document.createElement("a");
-  link.download = current.view + ".png";
-  link.href = sheet.toDataURL();
-  link.click();
+  ScientificStudio.downloadCanvas(sheet, current.view + ".png");
 };

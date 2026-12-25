@@ -74,6 +74,17 @@ class MeshDisplay {
         " · " + width + " × " + width + " × " + depth + " mm";
       this.figure = figure;
     }
+    const section = $("meshAngle").closest("details");
+    const updateSection = () => {
+      if (!section.open) return view.clip();
+      const angle = +$("meshAngle").value * Math.PI / 180;
+      const tilt = +$("meshTilt").value * Math.PI / 180;
+      const normal = [Math.cos(angle)*Math.cos(tilt), Math.sin(angle)*Math.cos(tilt), Math.sin(tilt)];
+      const span = normal.reduce((sum, component, axis) => sum + Math.abs(component)*domain[axis], 0);
+      view.clip(normal, span * +$("meshOffset").value / 200);
+    };
+    section.oninput = section.ontoggle = updateSection;
+    updateSection();
     this.wire.material.color.set(color);
     view.draw();
   }

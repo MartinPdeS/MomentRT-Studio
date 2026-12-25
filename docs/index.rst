@@ -22,6 +22,9 @@ Edits update the geometry without launching a solve. **Run simulation**
 starts a calculation with stage updates in the status bar. **Cancel**
 stops the current simulation worker. After physical edits, **Previous
 solution** opens the last solved settings and results in a separate tab.
+Press Ctrl+K or Command+K to search for objects and actions. Use the arrow
+keys to highlight a match, Enter to select it or Escape to cancel.
+
 Use Ctrl or Command with C and V to copy an object between tabs, S to save JSON, Z to undo
 and Shift+Z to redo. Ctrl+Enter or Command+Enter runs the simulation.
 
@@ -54,6 +57,11 @@ Command-click (Ctrl-click on other platforms) also selects **Scale**.
 Choose **Measure** and click two object centers for their separation.
 A third center adds the angle at the second point and the triangle area.
 Press Escape to return to **Move**.
+
+On the tetrahedral mesh, expand **Section** to look inside. Angle and
+tilt rotate the cutting plane. Offset moves it through the projected
+model width. Collapse the control to restore the complete mesh.
+These controls leave the simulation mesh unchanged.
 
 The bottom bar shows status, mesh counts, contextual help and the
 solver and medium. Hover over a control or focus it with Tab for help.

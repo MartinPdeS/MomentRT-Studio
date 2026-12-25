@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Search objects and commands with Ctrl/Cmd+K. Share mesh icons and PNG export with OptiFEM Studio.
+
+- Inspect arbitrary cross sections of the tetrahedral mesh without rebuilding it.
+
 ## [0.7.1] - 2026-12-24
 
 - Use pinned Scientific-Renderer and Scientific-Studio bundles. Display injected power using automatic SI prefixes.
