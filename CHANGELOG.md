@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Update the bundled Scientific Renderer to 0.3.0.
+
 ## [0.8.0] - 2026-12-25
 
 - Search objects and commands with Ctrl/Cmd+K. Share mesh icons and PNG export with OptiFEM Studio.
