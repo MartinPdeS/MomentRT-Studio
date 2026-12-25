@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-25
+
 - Search objects and commands with Ctrl/Cmd+K. Share mesh icons and PNG export with OptiFEM Studio.
 
 - Inspect arbitrary cross sections of the tetrahedral mesh without rebuilding it.
@@ -60,7 +62,8 @@
 - Add axis-aligned box inclusions and eight examples for comparing orientation, depth, material contrast and contact layouts.
 - Compare layer contrast against the background material with the same fitted mesh and inclusions.
 
-[Unreleased]: https://github.com/MartinPdeS/MomentRT-Studio/compare/v0.7.1...HEAD
+[Unreleased]: https://github.com/MartinPdeS/MomentRT-Studio/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/MartinPdeS/MomentRT-Studio/releases/tag/v0.8.0
 [0.7.1]: https://github.com/MartinPdeS/MomentRT-Studio/releases/tag/v0.7.1
 [0.7.0]: https://github.com/MartinPdeS/MomentRT-Studio/releases/tag/v0.7.0
 [0.6.0]: https://github.com/MartinPdeS/MomentRT-Studio/releases/tag/v0.6.0
