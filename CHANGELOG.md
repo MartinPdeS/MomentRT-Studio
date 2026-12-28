@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Explore sampled fields with surface, clip, slice, volume and isosurface views. Adjust the isosurface threshold below the color scale.
+- Use compact switches in plot settings. Open the analysis panel on demand and inspect sections from layer and inclusion comparisons.
+
 ## [0.11.0] - 2026-12-28
 
 - Use the shared editor footer and move node and tetrahedron counts to Mesh statistics.
