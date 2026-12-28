@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-28
+
 - Use the shared editor footer and move node and tetrahedron counts to Mesh statistics.
 - Explore fluence slices with axis playback and one or three planes. Adjust color limits on the bottom histogram.
 - Share projection controls, plot settings and navigation with OptiFEM Studio.
@@ -107,7 +109,8 @@
 - Add axis-aligned box inclusions and eight examples for comparing orientation, depth, material contrast and contact layouts.
 - Compare layer contrast against the background material with the same fitted mesh and inclusions.
 
-[Unreleased]: https://github.com/MartinPdeS/MomentRT-Studio/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/MartinPdeS/MomentRT-Studio/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/MartinPdeS/MomentRT-Studio/releases/tag/v0.11.0
 [0.10.0]: https://github.com/MartinPdeS/MomentRT-Studio/releases/tag/v0.10.0
 [0.9.0]: https://github.com/MartinPdeS/MomentRT-Studio/releases/tag/v0.9.0
 [0.8.1]: https://github.com/MartinPdeS/MomentRT-Studio/releases/tag/v0.8.1
