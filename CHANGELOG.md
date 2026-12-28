@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-29
+
 - Explore sampled fields with surface, clip, slice, volume and isosurface views. Adjust the isosurface threshold below the color scale.
 - Use compact switches in plot settings. Open the analysis panel on demand and inspect sections from layer and inclusion comparisons.
 
@@ -112,7 +114,8 @@
 - Add axis-aligned box inclusions and eight examples for comparing orientation, depth, material contrast and contact layouts.
 - Compare layer contrast against the background material with the same fitted mesh and inclusions.
 
-[Unreleased]: https://github.com/MartinPdeS/MomentRT-Studio/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/MartinPdeS/MomentRT-Studio/compare/v0.11.1...HEAD
+[0.11.1]: https://github.com/MartinPdeS/MomentRT-Studio/releases/tag/v0.11.1
 [0.11.0]: https://github.com/MartinPdeS/MomentRT-Studio/releases/tag/v0.11.0
 [0.10.0]: https://github.com/MartinPdeS/MomentRT-Studio/releases/tag/v0.10.0
 [0.9.0]: https://github.com/MartinPdeS/MomentRT-Studio/releases/tag/v0.9.0
