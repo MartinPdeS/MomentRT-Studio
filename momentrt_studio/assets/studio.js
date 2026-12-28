@@ -92,352 +92,6 @@ function boxCorners({ x, y, z, sizeX, sizeY, sizeZ }) {
     [x - a, y + b, depth],
   ]);
 }
-const examples = [
-  ["Contact sensor", "Diffusion", "Measure diffuse return from a uniform phantom.", {}],
-  [
-    "Off-center absorber",
-    "Asymmetry",
-    "Compare D1 and D2 with an absorber beneath the right arm.",
-    {
-      sourceX: 0,
-      contactStep: 0.165,
-      sourceRadius: 0.56,
-      detectors: [
-        { x: -2, y: 0, radius: 0.56 },
-        { x: 2, y: 0, radius: 0.56 },
-      ],
-      spheres: [{ x: 1, y: 0, z: 1, radius: 0.8, absorption: 0.6, scattering: 1 }],
-    },
-  ],
-  [
-    "Deep banana",
-    "Sensitivity",
-    "Run, then choose Absorption sensitivity and click Y on the view cube to see the sensitivity at 5 mm separation.",
-    {
-      width: 8,
-      depth: 5,
-      sourceX: -2.5,
-      detectorX: 2.5,
-      sourceRadius: 0.56,
-      detectorRadius: 0.56,
-      contactStep: 0.165,
-    },
-  ],
-  [
-    "Symmetric control",
-    "Asymmetry",
-    "Compare the same detector pair without the absorber.",
-    {
-      sourceX: 0,
-      contactStep: 0.165,
-      sourceRadius: 0.56,
-      detectors: [
-        { x: -2, y: 0, radius: 0.56 },
-        { x: 2, y: 0, radius: 0.56 },
-      ],
-    },
-  ],
-  [
-    "Unequal beams",
-    "Asymmetry",
-    "Two offset sources share 1 mW in a 4 to 1 ratio.",
-    {
-      sources: [
-        { x: -1.6, y: -1.2, radius: 0.65, power: 0.8 },
-        { x: -1, y: 1.4, radius: 0.45, power: 0.2 },
-      ],
-      detectorX: 1.6,
-    },
-  ],
-  [
-    "Diagonal probe",
-    "Asymmetry",
-    "Follow the field across both lateral axes in a layered phantom.",
-    {
-      sample: "Layered",
-      sources: [{ x: -1.5, y: 1.5, radius: 0.65, power: 1 }],
-      detectors: [{ x: 1.4, y: -1, radius: 0.75 }],
-    },
-  ],
-  [
-    "Near and far",
-    "Sensitivity",
-    "Switch the adjoint between detectors 1.5 and 4 mm from S1.",
-    {
-      sourceX: -2,
-      sourceRadius: 0.55,
-      detectors: [
-        { x: -0.5, y: 0, radius: 0.5 },
-        { x: 2, y: 0, radius: 0.5 },
-      ],
-    },
-  ],
-  [
-    "Buried target",
-    "Sensitivity",
-    "Locate a centered absorber within the sensitivity volume.",
-    { sourceX: -2, detectorX: 2, spheres: [{ x: 0, y: 0, z: 1.5, radius: 0.7, absorption: 0.35, scattering: 1 }] },
-  ],
-  [
-    "Scattering pocket",
-    "Asymmetry",
-    "Examine flux around a low-scattering inclusion.",
-    {
-      sourceX: -1.7,
-      detectorX: 1.7,
-      spheres: [{ x: -0.5, y: 0.65, z: 1.3, radius: 1, absorption: 0.02, scattering: 0.25 }],
-    },
-  ],
-  [
-    "Four directions",
-    "Arrays",
-    "Compare four equal apertures around a central source.",
-    {
-      sourceX: 0,
-      detectors: [
-        [2, 0],
-        [0, 2],
-        [-2, 0],
-        [0, -2],
-      ].map(([x, y]) => ({ x, y, radius: 0.55 })),
-    },
-  ],
-  [
-    "Twin illumination",
-    "Arrays",
-    "See both sources contribute to a single detector response.",
-    {
-      sources: [
-        { x: 0, y: -1.8, power: 0.5, radius: 0.6 },
-        { x: 0, y: 1.8, power: 0.5, radius: 0.6 },
-      ],
-      detectorX: 0,
-    },
-  ],
-  [
-    "Skin probe array",
-    "Skin",
-    "Sample skin at three distances along one row.",
-    {
-      sample: "Skin",
-      sourceX: -2,
-      sourceRadius: 0.5,
-      detectors: [-0.7, 0.6, 1.9].map((x) => ({ x, y: 0, radius: 0.45 })),
-    },
-  ],
-  [
-    "Absorbing cap",
-    "Sensitivity",
-    "Inspect sensitivity across a 0.75 mm absorbing layer.",
-    { sample: "Layered", thickness: 0.75, layerAbsorption: 0.18, sourceX: -1.8, detectorX: 1.8 },
-  ],
-  [
-    "Aperture contrast",
-    "Arrays",
-    "Compare unequal apertures at equal center distances.",
-    {
-      sourceX: 0,
-      detectors: [
-        { x: -1.85, y: 0, radius: 0.4 },
-        { x: 1.85, y: 0, radius: 1 },
-      ],
-    },
-  ],
-  [
-    "Reflective boundary",
-    "Diffusion",
-    "Compare the contact sensor with 70% effective reflectance.",
-    { reflectance: 0.7 },
-  ],
-  [
-    "Two-layer phantom",
-    "Diffusion",
-    "Inspect a more strongly scattering surface layer.",
-    { sample: "Layered", sourceX: 0, detectorX: 1.9 },
-  ],
-  [
-    "Skin at 850 nm",
-    "Skin",
-    "Explore the Shimojo three-layer sample.",
-    { sample: "Skin", sourceX: -1.6, detectorX: 1.6 },
-  ],
-  [
-    "Wide illumination",
-    "Diffusion",
-    "Compare a larger spot with a small aperture.",
-    { sourceRadius: 1.45, detectorRadius: 0.5, detectorX: 1.5, reflectance: 0.5, view: "isosurfaces" },
-  ],
-  [
-    "Layered SP3",
-    "Higher moments",
-    "Solve simplified third-order transport across two layers.",
-    { sample: "Layered", solver: "SP3", thickness: 2, sourceX: 1, detectorX: -1 },
-  ],
-  [
-    "Full P3",
-    "Higher moments",
-    "Solve coupled even-parity fields for a narrow spot.",
-    { solver: "P3", sourceRadius: 0.55, sourceX: -0.5, detectorX: 1.4 },
-  ],
-  ...["Along the probe", "Across the probe"].map((name, axis) => [
-    name,
-    "Inclusions",
-    axis
-      ? "Rotate the same absorbing bar by 90° and compare detector power."
-      : "Follow a narrow absorber parallel to the source–detector axis.",
-    {
-      sourceX: -1.8,
-      detectorX: 1.8,
-      contactStep: 0.25,
-      spheres: [
-        { x: 0, y: 0, z: 1, sizeX: axis ? 0.6 : 3, sizeY: axis ? 3 : 0.6, sizeZ: 0.6, absorption: 0.55, scattering: 1 },
-      ],
-    },
-  ]),
-  ...[0.65, 2.1].map((z, i) => [
-    i ? "Deep patch" : "Shallow patch",
-    "Inclusions",
-    i
-      ? "Compare the same patch at 2.1 mm depth with Shallow patch."
-      : "Compare a thin absorber beneath the near and far detector paths.",
-    {
-      sourceX: -2,
-      sourceRadius: 0.5,
-      contactStep: 0.22,
-      detectors: [
-        { x: -0.35, y: 0, radius: 0.5 },
-        { x: 2, y: 0, radius: 0.5 },
-      ],
-      spheres: [{ x: -0.15, y: 0, z, sizeX: 1.8, sizeY: 2, sizeZ: 0.5, absorption: 0.45, scattering: 1 }],
-    },
-  ]),
-  [
-    "Split barrier",
-    "Inclusions",
-    "Inspect the gap between two absorbing blocks in an XY section at 1 mm.",
-    {
-      sourceX: -1.8,
-      detectorX: 1.8,
-      spheres: [-1, 1].map((sign) => ({
-        x: 0,
-        y: sign * 1.35,
-        z: 1,
-        sizeX: 0.7,
-        sizeY: 1.9,
-        sizeZ: 1.6,
-        absorption: 0.65,
-        scattering: 1,
-      })),
-    },
-  ],
-  [
-    "Two contrasts",
-    "Inclusions",
-    "Switch detectors to compare an absorbing sphere with a scattering block.",
-    {
-      sourceX: 0,
-      sourceRadius: 0.55,
-      contactStep: 0.22,
-      detectors: [-2, 2].map((x) => ({ x, y: 0, radius: 0.55 })),
-      spheres: [
-        { x: -1, y: 0, z: 1, radius: 0.7, absorption: 0.5, scattering: 1 },
-        { x: 1, y: 0, z: 1, sizeX: 1.1, sizeY: 1.1, sizeZ: 1.1, absorption: 0.02, scattering: 3.5 },
-      ],
-    },
-  ],
-  [
-    "Layered target",
-    "Inclusions",
-    "Inspect a low-scattering block below a more strongly scattering surface layer.",
-    {
-      sample: "Layered",
-      thickness: 0.8,
-      sourceX: -1.7,
-      detectorX: 1.7,
-      spheres: [{ x: 0.45, y: 0.3, z: 1.75, sizeX: 2, sizeY: 1.6, sizeZ: 1.2, absorption: 0.02, scattering: 0.35 }],
-    },
-  ],
-  [
-    "Four-path probe",
-    "Arrays",
-    "Run Matrix to compare four source–detector paths around an offset block.",
-    {
-      sources: [-1, 1].map((y) => ({ x: -1.6, y, radius: 0.55, power: 0.5 })),
-      detectors: [-1, 1].map((y) => ({ x: 1.6, y, radius: 0.55 })),
-      spheres: [{ x: 0.3, y: 1, z: 0.8, sizeX: 1.7, sizeY: 1.25, sizeZ: 1, absorption: 0.5, scattering: 1 }],
-    },
-  ],
-  ...fiberExamples,
-];
-function gallery(category) {
-  $("filters").replaceChildren();
-  $("gallery").replaceChildren();
-  for (const group of ["All", ...new Set(examples.map((example) => example[1]))])
-    button($("filters"), group, () => gallery(group), category === group);
-  examples.forEach(([name, group, hint, settings], i) => {
-    if (category !== "All" && group !== category) return;
-    const model = normalize({ ...base, ...settings, name });
-    const card = button($("gallery"), "", () => openProject(model));
-    card.className = "model";
-    const tone = {
-      Diffusion: "#528fff",
-      Asymmetry: "#fa6579",
-      Inclusions: "#b492ff",
-      Sensitivity: "#ff9654",
-      Arrays: "#45c6b8",
-      Fibers: "#47c2ff",
-      Skin: "#e487bc",
-      "Higher moments": "#9d89ff",
-    }[group];
-    card.style.setProperty("--category", tone);
-    const layers =
-      model.sample === "Skin"
-        ? [8, 19, 18]
-        : model.sample === "Layered"
-          ? [model.thickness * 11, 45 - model.thickness * 11]
-          : [45];
-    let offset = 0;
-    card.innerHTML = `<svg viewBox="0 0 300 150" aria-hidden="true">
- <defs><pattern id="grid${i}" width="40" height="16" patternUnits="userSpaceOnUse"><path d="M0 8L20 0 40 8 20 16Z" stroke="#29394e" fill="none" stroke-width=".6"/></pattern>
- <linearGradient id="top${i}" x2="1" y2="1"><stop stop-color="${tone}" stop-opacity=".85"/><stop offset="1" stop-color="${tone}" stop-opacity=".28"/></linearGradient></defs>
- <rect width="300" height="150" fill="url(#grid${i})"/>
- ${layers
-   .map((h, j) => {
-     const y = offset;
-     offset += h;
-     return `<g transform="translate(0 ${y})" stroke="${tone}" stroke-width=".7" fill="${j === 1 ? "#e1ba8c" : tone}"><path d="M40 54L153 96v${h}L40 ${54 + h}Z" fill-opacity="${0.38 - j * 0.08}"/><path d="M153 96L260 54v${h}L153 ${96 + h}Z" fill-opacity="${0.19 + j * 0.11}"/></g>`;
-   })
-   .join("")}
- <path d="M40 54L147 12 260 54 153 96Z" stroke="${tone}" fill="url(#top${i})"/>
- ${model.spheres
-   .map((item) => {
-     const { x, y, z, radius } = item;
-     if (radius !== undefined)
-       return `<circle cx="${150 + (110 * (x - y)) / model.width}" cy="${54 + (42 * (x + y)) / model.width + (45 * z) / model.depth}" r="${(radius * 155) / model.width}" fill="#ea759e" fill-opacity=".72" stroke="#ffbad0"/>`;
-     const corners = boxCorners(item).map(([a, b, c]) => [
-       150 + (110 * (a - b)) / model.width,
-       54 + (42 * (a + b)) / model.width + (45 * c) / model.depth,
-     ]);
-     return [boxFaces[0], boxFaces[3], boxFaces[4]]
-       .map(
-         (face, i) =>
-           `<polygon points="${face.map((j) => corners[j].join(",")).join(" ")}" fill="#ec91bc" fill-opacity="${0.86 - i * 0.2}" stroke="#ffbad0" stroke-width=".8"/>`,
-       )
-       .join("");
-   })
-   .join("")}
- ${[model.sources, model.detectors]
-   .flatMap((items, j) =>
-     items.map(({ x, y, radius, power }) => {
-       const r = (radius * 155) / model.width,
-         color = j ? "#7af3dc" : "#ffb35a";
-       return `<g transform="translate(${150 + (110 * (x - y)) / model.width} ${54 + (42 * (x + y)) / model.width})" opacity="${j ? 1 : 0.45 + (0.55 * power) / Math.max(...items.map((item) => item.power))}" stroke="${color}" fill="${color}"><ellipse rx="${r}" ry="${r * 0.38}" fill-opacity=".72" stroke-width="1.6"/><ellipse rx="${r + 5}" ry="${r * 0.38 + 3}" fill="none"/><path d="${j ? "M0 -5V-35m-5 5 5-5 5 5" : "M0 -35V-5m-5-5 5 5 5-5"}" stroke-width="2" fill="none"/></g>`;
-     }),
-   )
-   .join("")}</svg>
- <small>${group}</small><strong class="spread">${name}<span>↗</span></strong><span>${hint}</span>`;
-  });
-}
 gallery("All");
 const groups = {
   Sample: [
@@ -526,7 +180,17 @@ function notify(text) {
   clearTimeout(timeout);
   timeout = setTimeout(() => ($("notice").hidden = true), 4000);
 }
+$("actions").insertBefore($("theme"),$("undo"));
+$("examples").onclick=()=>home(true);
+for(const [id,mode] of [["browseStudies","Studies"],["browseChecks","Checks"],["favorites","Favorites"]]){
+  $(id).onclick=()=>{libraryMode=mode;$("findExperiment").value="";gallery("All");$("libraryModes").scrollIntoView({block:"nearest"})};
+}
+for(const btn of document.querySelectorAll("[data-camera]")){
+  btn.onclick=()=>$("meshViewport").hidden?scene.reset(btn.dataset.camera):meshDisplay.rig.focus(btn.textContent.toLowerCase());
+}
 function home(show) {
+  if(show)document.querySelector("header").append($("theme"));
+  else $("actions").insertBefore($("theme"),$("undo"));
   $("home").hidden = !show;
   $("mark").hidden = !show;
   $("back").disabled = show;
@@ -626,9 +290,10 @@ const inputUnits = {
   tilt: "°", azimuth: "°", sigma: "°", distance: "mm", sourceRadius: "mm", detectorRadius: "mm",
 };
 
-function openProject(input) {
+function openProject(input, plans = [], background = false) {
   const tab = {
     model: normalize(input),
+    plans,
     group: "Sample",
     index: 0,
     selection: null,
@@ -644,6 +309,7 @@ function openProject(input) {
     panel: "Energy",
   };
   tabs.push(tab);
+  if(background)return tab;
   activate(tab);
   if (input.meshType !== "Tetrahedral") notify("Converted to a fitted tetrahedral mesh. Check spacing and rerun before comparing results.");
 }
@@ -796,24 +462,13 @@ function meshSummary() {
    .join("")}</div>`,
   );
 }
-function render() {
-  try {
-    localStorage.setItem(
-      "momentrt-recovery",
-      JSON.stringify([...recovery, ...tabs.filter((tab) => tab.dirty).map((tab) => tab.model)]),
-    );
-  } catch {
-    notify("Recovery storage unavailable");
-  }
-
-  const { model, group, result, busy } = current;
-  if (result?.grid && current.solvedModel) current.solvedModel = structuredClone(model);
+function renderTabs() {
   $("tabs").replaceChildren();
   for (const tab of tabs) {
     const row = document.createElement("div");
     row.className = "row";
     $("tabs").append(row);
-    button(row, (tab.dirty ? "• " : "") + tab.model.name, () => activate(tab), current === tab);
+    button(row, (tab.dirty ? "• " : "") + (tab.queueIndex ? "#"+tab.queueIndex+" · " : "") + tab.model.name, () => activate(tab), current === tab);
     button(row, "×", () => {
       if (tab.dirty && !confirm("Close without saving changes?")) return;
       tab.controller?.abort();
@@ -826,6 +481,23 @@ function render() {
     }).title = "Close project";
   }
   $("tabs").querySelector("[aria-pressed]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+function render() {
+  try {
+    localStorage.setItem(
+      "momentrt-recovery",
+      JSON.stringify([...recovery, ...tabs.filter((tab) => tab.dirty).map((tab) => tab.model)]),
+    );
+  } catch {
+    notify("Recovery storage unavailable");
+  }
+
+  const { model, group, result, busy } = current;
+  if (result?.grid && current.solvedModel) current.solvedModel = structuredClone(model);
+  renderTabs();
+  $("treeButton").replaceChildren();
+  $("treeButton").insertAdjacentHTML("afterbegin",icon("layers"));
+  $("treeButton").append(model.name);
   statusLine();
   $("state").textContent = current.state;
   $("cancel").hidden = !current.controller;
@@ -850,6 +522,12 @@ function render() {
   const sections = $("sections");
   sections.replaceChildren();
   for (const key of ["Sample", "sources", "detectors", "spheres", "Mesh", "Solver", "Results", "Studies"]) {
+    const waypoint={Sample:"Model",Mesh:"Compute",Results:"Analyze"}[key];
+    if(waypoint){
+      const label=document.createElement("small");
+      label.textContent=waypoint;
+      sections.append(label);
+    }
     const title = types[key] || key;
     const tab = button(
       sections,
@@ -863,12 +541,24 @@ function render() {
     tab.insertAdjacentHTML("afterbegin", icon(groups[title][0]));
     if (key === "Results") tab.disabled = !result;
   }
+  for(const [name,glyph,action] of [
+    ["Checks","check",()=>{current.dock="Diagnostics";updateActivity()}],
+    ["Runs","clock",()=>{current.dock="Queue";updateActivity()}],
+    ["Python","code",()=>$("python").click()]
+  ]){
+    const tool=button(sections,name,action);
+    tool.className="railAction";
+    tool.insertAdjacentHTML("afterbegin",icon(glyph));
+  }
+  $("fieldCard").hidden=group!=="Results"||!result?.grid;
+  $("viewportBar").dataset.mode=group;
   sections.querySelector("[aria-pressed]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
   fields.classList.toggle("measurements", group === "Results" && !!result?.grid);
   const sceneMenu = $("sceneMenu");
   $("sceneButton").hidden = group !== "Results" || !result?.grid;
   if ($("sceneButton").hidden && sceneMenu.matches(":popover-open")) sceneMenu.hidePopover();
   sceneMenu.replaceChildren();
+  $("meshDock").replaceChildren();
   const studying = group === "Studies";
   $("workspace").classList.toggle("studying", studying);
   $("study").hidden = $("studyControls").hidden = !studying;
@@ -899,12 +589,15 @@ function render() {
   const fluence = current.view === "solve";
   const scalar = !$("outputs").hidden && (fluence || ["adjoint", "banana"].includes(current.view));
   $("displayTools").hidden = !scalar;
+  $("renderModes").replaceChildren();
   if (scalar) {
     const select = $("fieldDisplay");
     for (const option of select.options)
       option.hidden = option.disabled = !fluence && ["slices", "isosurfaces"].includes(option.value);
     const mode = fluence ? model.view : "volume";
     select.value = mode === "volume" && current.surfaces?.[current.view] ? "single" : mode;
+    for(const option of select.options)if(!option.disabled)
+      button($("renderModes"),option.textContent,()=>{select.value=option.value;select.onchange()},select.value===option.value);
     $("contrast").hidden = !model.spheres.length || mode !== "volume";
     $("layerEffect").hidden = model.sample === "Uniform" || mode !== "volume";
     for (const control of document.querySelectorAll("[data-effect]"))
@@ -912,14 +605,8 @@ function render() {
     $("isoBox").hidden = select.value !== "single";
     $("isoValue").value = current.thresholds?.[current.view] ?? "";
   }
-  const headings = {
-    Sample: "Sample properties",
-    Mesh: "Mesh settings",
-    Solver: "Transport settings",
-    Results: result?.grid ? "Detector coupling" : "Validation report",
-  };
-  $("heading").textContent = type ? group + " properties" : headings[group];
-  $("heading").parentElement.hidden = !!type;
+  $("heading").textContent = type ? group+"s" : group==="Sample"?"Geometry":group;
+  $("heading").parentElement.hidden = false;
   const visibility = $("visibility");
   visibility.hidden = group !== "Sample";
   if (!visibility.hidden) {
@@ -934,6 +621,22 @@ function render() {
     };
   }
   fields.replaceChildren();
+  if(group==="Sample"){
+    const parts=document.createElement("section");
+    parts.className="partList";
+    const title=document.createElement("strong");
+    title.textContent="Model components";
+    parts.append(title);
+    for(const [key,items] of [["Sample",[model]],["sources",model.sources],["detectors",model.detectors],["spheres",model.spheres]]){
+      for(const [index,item] of items.entries()){
+        const name=key==="Sample"?"Domain":types[key]+" "+(index+1);
+        const row=button(parts,name,()=>select(key,index),key==="Sample");
+        row.insertAdjacentHTML("afterbegin",icon(groups[types[key]||key][0]));
+        row.dataset.kind=key;
+      }
+    }
+    fields.append(parts);
+  }
   const inclusion = type === "spheres";
   fields.classList.toggle("inclusionEditor", inclusion);
   fields.classList.toggle("meshEditor", group === "Mesh");
@@ -1149,11 +852,7 @@ function render() {
         const selected = sizes.findIndex(
           ([step, contact]) => step === model.step && (!local || contact === model.contactStep),
         );
-        fields.insertAdjacentHTML(
-          "beforeend",
-          "<h5>Resolution" + (selected < 0 ? "<span>Custom</span>" : "") + "</h5>",
-        );
-        fields.append(presets);
+        $("meshDock").append(presets);
         for (const [i, {name,path}] of ScientificStudio.meshPresets.entries()) {
           const [step, contactStep] = sizes[i];
           const pick = button(presets, name, () => {
@@ -1546,6 +1245,7 @@ function render() {
     }
     if (skin && group==="Sample") fields.append(note);
   }
+  groupSettings(fields,group);
   dashboard();
 }
 function dashboard() {
@@ -1594,6 +1294,7 @@ function dashboard() {
   });
   for (const key of [
     "Energy",
+    "Checks",
     ...(result.convergence ? ["Convergence"] : []),
     "Coupling",
     "Matrix",
@@ -1622,6 +1323,55 @@ function dashboard() {
     const tools = document.createElement("div");
     tools.className = "analysisTools";
     box.append(tools);
+  }
+  if (current.panel === "Checks") {
+    const limits = current.limits ??= {balance:1e-6, residual:1e-8, area:0.02, power:0.01};
+    const controls=box.querySelector(".analysisTools");
+    const report=document.createElement("div");
+    report.className="numericalChecks";
+    box.append(report);
+    for(const [id,title] of Object.entries({balance:"Balance",residual:"Residual",area:"Area",power:"Detector"})){
+      const label=document.createElement("label"),input=document.createElement("input");
+      input.type="number";input.lang="en";input.min=0;input.step="any";input.value=limits[id].toExponential();
+      input.onchange=()=>{
+        if(!Number.isFinite(input.valueAsNumber)||input.valueAsNumber<0){input.value=limits[id];return}
+        limits[id]=input.valueAsNumber;
+        dashboard();
+      };
+      label.append(title,input);controls.append(label);
+    }
+    const baseline=opticalLibrary.find(e=>e.model.name===current.model.name);
+    const entries=[];
+    const check=(name,value,limit)=>{
+      const state=Number.isFinite(value)?value<=limit?"✓":"✗":"—";
+      const line=document.createElement("div");
+      line.dataset.state=state;
+      line.textContent=state+"  "+name+"   "+(Number.isFinite(value)?+value.toPrecision(4):"unavailable");
+      report.append(line);
+      entries.push({name,value,limit,status:state});
+    };
+    check("Relative power imbalance",Math.abs(energy.residual_power)/energy.incoming_power,limits.balance);
+    check("Linear residual",result.linearResidual,limits.residual);
+    check("Negative nodal undershoot (W/m²)",Math.max(0,-result.grid.nodalMinimum),0);
+    for(const [id,power] of Object.entries(result.readings)){
+      check(id+" relative footprint error",result.footprintErrors?.[id],limits.area);
+      check(id+" negative power (µW)",Math.max(0,-power),0);
+      if(baseline?.readings[id]>0)check(id+" change from gallery",Math.abs(power/baseline.readings[id]-1),limits.power);
+    }
+    for(const tab of tabs)if(tab!==current&&tab.result?.grid){
+      for(const [id,power] of Object.entries(result.readings)){
+        const other=tab.result.readings[id];
+        if(!Number.isFinite(other))continue;
+        const line=document.createElement("div");
+        line.textContent=id+" vs "+tab.model.name+"   "+(+power.toPrecision(5))+" vs "+(+other.toPrecision(5))+" µW   Δ "+(+(power-other).toPrecision(4))+" µW";
+        report.append(line);
+      }
+    }
+    const note=document.createElement("p");
+    note.textContent="Relative limits are fractions (0.01 = 1%). "+(baseline?"Detector change uses the original "+baseline.model.name+" example, including after edits. ":"")+"Check mesh convergence separately.";
+    report.append(note);
+    button(report,"Export checks",()=>download("checks.json",JSON.stringify({model:current.model,limits,entries,readings:result.readings,reference:baseline?.readings,solverChecks:result.verification},null,2),"application/json"));
+    return;
   }
   if (current.panel === "Matrix") return matrixPanel(box, current);
   if (current.panel === "Section") {
@@ -2014,14 +1764,15 @@ async function display(view) {
     if (active()) $("message").textContent = error.message;
   }
 }
-async function compute(action) {
-  const tab = current;
+async function compute(action, tab = current) {
   if (tab.busy) return;
   const before = tab.state;
   if (action === "solve") tab.controller = new AbortController();
   tab.busy = true;
   tab.state = action === "solve" ? "Solving…" : "Validating…";
-  render();
+  tab.lastError = "";
+  recordEvent(tab,tab.state);
+  if(current===tab) render();
   try {
     const result = await evaluate(tab, action);
     if (result.figure) {
@@ -2039,7 +1790,12 @@ async function compute(action) {
     }
     if (action !== "validate" || !tab.result?.power) tab.result = result;
     tab.state = !result.valid ? "Check model" : result.figure ? "Solved" : "Validated";
+    tab.lastReport=result;
+    recordEvent(tab,tab.state+(result.solveSeconds!=null?" · "+result.solveSeconds.toFixed(3)+" s":""));
+    for(const warning of resultWarnings(result.report))recordEvent(tab,warning);
   } catch (error) {
+    tab.lastError=error.name==="AbortError"?"Simulation cancelled":error.message;
+    recordEvent(tab,tab.lastError);
     if (tab.controller?.signal.aborted || tab.result?.grid) {
       tab.state = before;
       tab.busy = false;
@@ -2144,7 +1900,7 @@ document
 document.querySelectorAll(".open").forEach((el) => (el.onclick = () => $("file").click()));
 function importText(text) {
   try {
-    const { momentrt, model } = JSON.parse(text);
+    const { momentrt, model, plans = [] } = JSON.parse(text);
     if (![1, 2, 3].includes(momentrt) || !model) throw Error();
     const input = normalize(model),
       schema = normalize(base);
@@ -2178,7 +1934,8 @@ function importText(text) {
       })
     )
       throw Error();
-    openProject(model);
+    if (!Array.isArray(plans) || plans.length > 12) throw Error();
+    openProject(model, plans.map(plan=>studyDefinition(plan)));
   } catch {
     notify("Unsupported MomentRT project file");
   }
@@ -2200,7 +1957,7 @@ document.ondrop = (event) => {
 $("save").onclick = () => {
   download(
     current.model.name + ".json",
-    JSON.stringify({ momentrt: 3, model: current.model }, null, 2),
+    JSON.stringify({ momentrt: 3, model: current.model, plans: current.plans }, null, 2),
     "application/json",
   );
   current.dirty = false;
@@ -2268,6 +2025,9 @@ const infoDescriptions = {
   undo: "Reverse your last model edit with Ctrl or ⌘ and Z.",
   redo: "Reapply the last undone edit with Ctrl or ⌘, Shift and Z.",
   check: "Check geometry, contact sampling and solver settings before running the simulation.",
+  consoleTab: "Read this project's calculation progress and warnings.",
+  queueTab: "Capture independent model snapshots and solve them in order.",
+  viewPresets: "Choose a camera angle, switch to a mesh or inspect a solved field.",
   run: "Solve the active model with all sources on. Results shows fields, detector coupling and diagnostics.",
   Sample: "Set the sample dimensions and optical properties. The top surface is at z = 0.",
   Sources: "Place disks or fibers and set their powers and shared wavelength.",
@@ -2398,7 +2158,7 @@ function updateInfo(target) {
     if (key === "toggleResults") {
       description = "Hide or reopen the result charts. Drag the divider above them to resize the panel.";
     } else if (control.matches("#cube,#legend,#splitter")) {
-      title = { cube: "View cube", legend: "Color limits", splitter: "Resize charts" }[control.id];
+      title = { cube: "View axes", legend: "Color limits", splitter: "Resize charts" }[control.id];
     } else if (control.closest("#tabs")) {
       title = control.title || "Project tab";
       description = control.title
@@ -2573,4 +2333,38 @@ $("previous").onclick = () => {
 document.addEventListener("pointerdown", (e) => {
   for (const menu of document.querySelectorAll(".objectRow details[open]"))
     if (!menu.contains(e.target)) menu.open = false;
+});
+
+$("modelTree").addEventListener("beforetoggle",event=>{
+  if(event.newState!=="open"||!current)return;
+  const tree=$("modelTree"),model=current.model;
+  tree.replaceChildren();
+  const title=document.createElement("strong");
+  title.textContent=model.name;
+  tree.append(title);
+  for(const key of ["Sample","sources","detectors","spheres","Mesh","Solver","Studies","Results"]){
+    const group=document.createElement("details");
+    const items=model[key]??(key==="Studies"?current.plans:[]);
+    const caption=document.createElement("summary");
+    caption.textContent=(types[key]?types[key]+"s":key)+(items.length?" · "+items.length:"");
+    group.append(caption);
+    group.open=items.length>0;
+    for(const [i,item] of items.entries()){
+      button(group,item.title||item.label||types[key]+" "+(i+1),()=>{
+        if(key==="Studies"&&current.study?.running)return notify("Stop the active study first.");
+        if(key==="Studies")current.study={...item,rows:[]};
+        tree.hidePopover();
+        select(key,key==="Studies"?0:i);
+      });
+    }
+    const label=key==="Sample"?model.sample+" · "+model.wavelength+" nm":
+      key==="Results"?current.result?.grid?"Inspect solution":current.previous?"Outdated · solve again":"No solution":
+      key==="Solver"?model.solver+" · "+model.compute:
+      key==="Mesh"?"Tetrahedra · "+model.step+" mm":key==="Studies"?"Study workspace":"Edit "+caption.textContent;
+    button(group,label,()=>{
+      tree.hidePopover();
+      select(key,0,true,key==="Results"?"solve":"system");
+    }).disabled=key==="Results"&&!current.result?.grid;
+    tree.append(group);
+  }
 });

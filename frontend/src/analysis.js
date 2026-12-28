@@ -21,23 +21,10 @@ function statusLine() {
   $("nodeCount").textContent = (stats?.nodes.toLocaleString("en-US") ?? "—") + " nodes";
   $("cellCount").textContent = (stats?.elements.toLocaleString("en-US") ?? "—") + " tetrahedra";
   $("modelName").textContent = model.solver + " · " + model.sample;
-  const count = resultWarnings(result?.report).length;
-  $("diagnostics").textContent = count ? "⚠ " + count + (count===1 ? " warning" : " warnings") : "Diagnostics";
-  $("diagnostics").hidden = !result;
-  $("diagnostics").disabled = !result;
+  updateActivity();
   $("previous").hidden = !current.previous || !!result?.grid;
 }
 $("closeReport").onclick = () => $("reportDialog").close();
-$("diagnostics").onclick = () => {
-  $("reportTitle").textContent = "Solver diagnostics";
-  const result = current.result;
-  $("reportBody").textContent = [result.compute, result.solveSeconds != null && result.solveSeconds.toFixed(3) + " s",
-    result.linearResidual != null && "Linear residual " + result.linearResidual.toExponential(2),
-    result.energy?.incoming_power > 0 && "Energy error " + (100*Math.abs(result.energy.residual_power)/result.energy.incoming_power).toPrecision(3) + "%",
-    result.report].filter(Boolean).join("\n");
-  $("downloadCode").hidden = true;
-  $("reportDialog").showModal();
-};
 $("python").onclick = async () => {
   const tab = current;
   const model = structuredClone(tab.model);
@@ -598,7 +585,7 @@ Object.assign(infoDescriptions, {
   python: "Show and download an editable Python script that rebuilds this experiment with the MomentRT API.",
   diagnostics:
     "Open the full solver report. Energy balance and linear residuals alone cannot establish mesh convergence.",
-  cube: "Click a face for a straight-on view or an edge for an angled view. Click the surrounding space to reset.",
+  cube: "Select an axis for a straight-on view. Click between axes to reset.",
   legend: "Drag the upper or lower half of the vertical scale to change its limits. Double-click to reset.",
   splitter: "Drag up or down to change the height of the result charts.",
   "Arrange & align": "Shift-click objects of the same kind or select their IDs here to mirror or evenly space them.",
@@ -891,4 +878,267 @@ function showChange(cell, before, after) {
     "%";
   cell.title = "Change relative to the reference magnitude · " + before.toPrecision(6) + " → " + after.toPrecision(6);
   cell.className = change < 0 ? "decrease" : change > 0 ? "increase" : "";
+}
+const activityButtons = { Console: "consoleTab", Diagnostics: "diagnostics", Queue: "queueTab" };
+const pendingModels = [];
+let queueIndex = 0;
+let queuedTab = null,
+  queueRunning = false;
+function recordEvent(tab, message) {
+  const lines = (tab.events ??= []);
+  lines.push({time:new Date().toLocaleTimeString(),message});
+  if (lines.length > 500) lines.shift();
+  if (current === tab || current?.dock === "Queue") updateActivity();
+}
+function updateActivity() {
+  if (!current) return;
+  const { dock, study, model, result } = current;
+  const report = current.lastReport ?? result;
+  const selected = current.group === "Studies" ? study?.rows?.[study.selected ?? 0] : null;
+  const warnings = resultWarnings(selected?.report ?? report?.report);
+  const issue = !!current.lastError || report?.valid === false || selected?.valid === false;
+  $("diagnostics").textContent = "Diagnostics" + (warnings.length ? " · " + warnings.length : issue ? " !" : "");
+  $("diagnostics").classList.toggle("issue", issue || !!warnings.length);
+  $("queueTab").textContent =
+    "Queue" + (queueRunning ? " · Running" : pendingModels.length ? " · " + pendingModels.length : "");
+  for (const [name, id] of Object.entries(activityButtons))
+    $(id).setAttribute("aria-pressed", String(name === dock));
+  $("activityDock").hidden = !dock;
+  if (!dock) return;
+  $("dockTitle").textContent = dock;
+  $("dockModel").textContent = dock === "Queue" ? "Session queue" : (current.queueIndex ? "#"+current.queueIndex+" · " : "") + model.name;
+  const body = $("dockBody"),
+    action = $("dockAction");
+
+  const offset = body.dataset.dock===dock ? body.scrollTop : 0;
+  body.dataset.dock=dock;
+  body.replaceChildren();
+  const text = document.createElement("pre");
+  if (dock === "Console") {
+    action.textContent = "Clear";
+    action.onclick = () => {
+      current.events = [];
+      updateActivity();
+    };
+    if(!current.events?.length) body.textContent="Validate a model, run a simulation or start a study to see progress here.";
+    for(const entry of (current.events??[]).slice().reverse()){
+      const line=document.createElement("div"),time=document.createElement("time");
+      line.className="eventLine";time.textContent=entry.time;
+      line.append(entry.message,time);body.append(line);
+    }
+    body.scrollTop=offset;
+  } else if (dock === "Diagnostics") {
+    action.textContent = "Validate model";
+    action.disabled = !!current.busy || !!study?.running;
+    action.onclick = () => compute("validate");
+    const summary = document.createElement("div");
+    summary.className = "diagnosticSummary";
+    const metrics = selected ?? result;
+    for (const value of [
+      model.solver + " · " + model.sample,
+      selected && "Sample " + ((study.selected ?? 0) + 1),
+      metrics?.compute,
+      metrics?.solveSeconds != null && metrics.solveSeconds.toFixed(3) + " s",
+      metrics?.linearResidual != null && "Linear residual " + metrics.linearResidual.toExponential(2),
+      metrics?.energy?.incoming_power > 0 &&
+        "Energy error " +
+          ((100 * Math.abs(metrics.energy.residual_power)) / metrics.energy.incoming_power).toPrecision(3) +
+          "%",
+      metrics?.grid?.nodalMinimum < 0 && "Negative fluence",
+      study?.rows?.length &&
+        current.group === "Studies" &&
+        study.rows.filter((r) => !r.valid).length + " unresolved of " + study.rows.length,
+    ]) {
+      if (!value) continue;
+      const item = document.createElement("span");
+      item.textContent = value;
+      summary.append(item);
+    }
+    text.textContent = [
+      current.lastError,
+      current.previous && !result?.grid && "Previous results are outdated.",
+      selected?.report || report?.report || "Validate the current configuration to check the model.",
+      !selected && report !== result && result?.grid && result.report,
+    ]
+      .filter(Boolean)
+      .join("\n");
+    body.append(summary, text);
+    body.scrollTop = offset;
+  } else {
+    action.textContent = "Add snapshot";
+    action.onclick = () => {
+      pendingModels.push(structuredClone(current.model));
+      recordEvent(current, "Added model snapshot to queue");
+    };
+    const bar = document.createElement("div");
+    bar.className = "tools";
+    body.append(bar);
+    button(bar, queueRunning ? "Stop queue" : "Run queue", async () => {
+      if (queueRunning) {
+        queueRunning = false;
+        queuedTab?.controller?.abort();
+        return;
+      }
+      queueRunning = true;
+      try {
+        while (pendingModels.length && queueRunning) {
+          const model = pendingModels.shift();
+          queuedTab = openProject(model, [], true);
+          queuedTab.queueIndex = ++queueIndex;
+          if (current) renderTabs();
+          await compute("solve", queuedTab);
+          if (queuedTab.state !== "Solved") {
+            if (tabs.includes(queuedTab)) recordEvent(queuedTab, "Queue stopped");
+            break;
+          }
+        }
+      } finally {
+        queuedTab = null;
+        queueRunning = false;
+        if (current) updateActivity();
+      }
+    }).disabled = !queueRunning && !pendingModels.length;
+    const hint = document.createElement("small");
+    hint.textContent = queuedTab
+      ? queuedTab.model.name + " · " + queuedTab.state
+      : "Each snapshot runs in a separate project tab. Closing the page clears the queue.";
+    bar.append(hint);
+    for (const [i, m] of pendingModels.entries()) {
+      const row = document.createElement("div");
+      row.className = "tools";
+      row.append(i + 1 + "   " + m.name + " · " + m.solver + " · " + m.wavelength + " nm");
+      button(row, "Remove", () => {
+        pendingModels.splice(i, 1);
+        updateActivity();
+      });
+      body.append(row);
+    }
+  }
+  if (dock !== "Diagnostics") action.disabled = false;
+}
+for (const [name, id] of Object.entries(activityButtons))
+  $(id).onclick = () => {
+    current.dock = current.dock === name ? null : name;
+    updateActivity();
+  };
+$("closeDock").onclick = () => {
+  current.dock = null;
+  updateActivity();
+};
+const dockGrip = $("dockGrip");
+function resizeDock(size) {
+  const height = Math.round(Math.max(125, Math.min(innerHeight * 0.43, size)));
+  $("activityDock").style.height = height + "px";
+  localStorage.setItem("mrt-dock-height", height);
+}
+resizeDock(Number(localStorage.getItem("mrt-dock-height")) || 204);
+dockGrip.onpointerdown = (e) => dockGrip.setPointerCapture(e.pointerId);
+dockGrip.onpointermove = (e) => {
+  if (dockGrip.hasPointerCapture(e.pointerId))
+    resizeDock($("activityDock").getBoundingClientRect().bottom - e.clientY);
+};
+dockGrip.onkeydown = (e) => {
+  if (!["ArrowUp", "ArrowDown"].includes(e.key)) return;
+  e.preventDefault();
+  resizeDock($("activityDock").offsetHeight + (e.key === "ArrowUp" ? 16 : -16));
+};
+$("viewChoices").onbeforetoggle = (e) => {
+  if (e.newState !== "open") return;
+  const menu = $("viewChoices"),
+    anchor = $("viewPresets").getBoundingClientRect();
+  menu.replaceChildren();
+  menu.style.left = Math.max(6, Math.min(innerWidth - 262, anchor.left)) + "px";
+  menu.style.top = anchor.bottom + 5 + "px";
+  for (const [title, choices] of [
+    [
+      "Model",
+      [
+        ["system", "Geometry"],
+        ["mesh", "Mesh"],
+      ],
+    ],
+    [
+      "Fields",
+      [
+        ["solve", "Fluence"],
+        ["flux", "Flux"],
+        ["adjoint", "Adjoint"],
+        ["banana", "Sensitivity"],
+      ],
+    ],
+    [
+      "Camera",
+      [
+        ["iso", "Isometric"],
+        ["top", "Top"],
+        ["front", "Front"],
+        ["back", "Back"],
+        ["left", "Left"],
+        ["right", "Right"],
+      ],
+    ],
+  ]) {
+    const label = document.createElement("strong");
+    label.textContent = title;
+    menu.append(label);
+    for (const [key, name] of choices) {
+      const choice = button(
+        menu,
+        name,
+        () => {
+          menu.hidePopover();
+          if (title === "Camera" && !$("meshViewport").hidden)
+            meshDisplay.rig.focus({iso:"iso",top:"z",front:"y",right:"x"}[key]);
+          else if (title === "Camera") scene.reset(key);
+          else select(key === "system" ? "Sample" : key === "mesh" ? "Mesh" : "Results", 0, true, key);
+        },
+        title !== "Camera" && current.view === key && current.group !== "Studies",
+      );
+      if (title === "Camera") choice.disabled = current.group === "Studies" ||
+          ($("meshViewport").hidden ? $("stage").hidden : !["iso","top","front","right"].includes(key));
+      if (title === "Fields")
+        choice.disabled =
+          !current.result?.grid ||
+          (key === "flux" && !current.plots.flux) ||
+          (["banana", "adjoint"].includes(key) && current.model.solver !== "P1");
+    }
+  }
+};
+function groupSettings(fields, group) {
+  const sections = {
+    Sample: [
+      ["Domain", "name sample width depth"],
+      ["Optical properties", "baseAbsorption baseScattering index anisotropy"],
+      ["Surface layer", "thickness layerAbsorption layerScattering"],
+    ],
+    Mesh: [
+      ["Element size", "step refine contactStep contactDistance"],
+      ["Adaptivity", "adapt monitor targetError maxPasses"],
+      ["Field sampling", "displayStep"],
+    ],
+    Solver: [
+      ["Transport", "solver reflectance"],
+      ["Computation", "compute workers"],
+    ],
+    Source: [
+      ["Illumination", "wavelength power"],
+      ["Aperture", "radius na couplingIndex efficiency"],
+    ],
+    Detector: [["Collection", "radius na couplingIndex"]],
+  };
+  for (const [name, keys] of sections[group] ?? []) {
+    const labels = Array.from(fields.children).filter((el) => keys.split(" ").includes(el.dataset.setting));
+    if (!labels.length) continue;
+    const card = document.createElement("details");
+    card.className = "settingsCard";
+    const key=group+"."+name;
+    const tab=current;
+    card.open=tab.cardState?.[key]??true;
+    card.ontoggle=()=>{if(card.isConnected)(tab.cardState??={})[key]=card.open};
+    const title = document.createElement("summary");
+    title.textContent = name;
+    card.append(title);
+    labels[0].before(card);
+    card.append(...labels);
+  }
 }

@@ -329,53 +329,13 @@ class Workbench {
     const orientation = [this.az, this.el].join();
     if (cube.dataset.orientation === orientation) return;
     cube.dataset.orientation = orientation;
-    const faces = [],
-      edges = [];
-    for (const [i, axis] of [
-      ["left", "right"],
-      ["front", "back"],
-      ["top", "bottom"],
-    ].entries()) {
-      for (const sign of [-1, 1]) {
-        if (this.ray[i] * sign >= -1e-6) continue;
-        const points = [
-          [-1, -1],
-          [1, -1],
-          [1, 1],
-          [-1, 1],
-        ].map(([u, v]) => {
-          const p = [];
-          p[i] = sign;
-          p[(i + 1) % 3] = u;
-          p[(i + 2) % 3] = v;
-          return [this.right, this.down].map((vec) => 42 + 20 * vec.reduce((sum, k, j) => sum + k * p[j], 0));
-        });
-        for (let j = 0; j < 4; j++) {
-          const side = (i + (j % 2 ? 1 : 2)) % 3;
-          const normal = [0, 0, 0];
-          normal[i] = sign;
-          normal[side] = j === 1 || j === 2 ? 1 : -1;
-          if (normal[2] > 0) continue;
-          const [a, b] = [points[j], points[(j + 1) % 4]];
-          edges.push(
-            `<line data-az="${Math.atan2(normal[1], normal[0])}" data-el="${normal[2] < 0 ? Math.PI / 4 : 0}" x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}"/>`,
-          );
-        }
-        const name = axis[sign > 0 ? 1 : 0];
-        faces.push(
-          `<g data-view="${name}"><polygon points="${points.map((p) => p.join(",")).join(" ")}"/><text x="${42 + this.right[i] * sign * 20}" y="${45 + this.down[i] * sign * 20}" style="fill:${["#f47d82","#45c6a9","#64abf5"][i]}">${"XYZ"[i]}</text></g>`,
-        );
-      }
+    cube.replaceChildren();
+    for(const [i,name] of ["right","back","top"].entries()){
+      const dx=this.right[i]*(i===2?-1:1),dy=this.down[i]*(i===2?-1:1);
+      const color=["#f47d82","#45c6a9","#64abf5"][i];
+      cube.insertAdjacentHTML("beforeend",`<g data-view="${name}"><path stroke="${color}" stroke-width="2" d="M42 42l${dx*26} ${dy*26}"/><text x="${42+dx*37}" y="${46+dy*37}" style="fill:${color}">${"XYZ"[i]}</text></g>`);
     }
-    cube.innerHTML = faces.concat(edges).join("");
-    cube.onclick = (e) => {
-      if (e.target.matches("line")) {
-        this.reset({ az: +e.target.dataset.az, el: +e.target.dataset.el });
-        return;
-      }
-      const face = e.target.closest("g");
-      this.reset(face?.dataset.view ?? "iso");
-    };
+    cube.onclick=e=>this.reset(e.target.closest("g")?.dataset.view??"iso");
   }
   drawHandles() {
     const tab = this.tab,

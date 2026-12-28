@@ -13,6 +13,77 @@ Inspect the fluence plot and repeat with smaller mesh steps before
 interpreting the readings. Studio caps FEM nodes at 25,000 for P1, 9,000
 for SP3 and 3,500 for P3 to bound interactive solves.
 
+Editor workspace
+----------------
+
+Use the left navigation to edit the sample, contacts, inclusions and solver.
+On compact screens these controls move above the viewport. **Views** opens
+the geometry, mesh, supported solution fields and camera presets. Solve first
+to enable the field options. Hover over a control or focus it with Tab for
+help in the status bar.
+
+Select **Console** to follow solver stages and study samples, or **Diagnostics**
+to inspect the active model or selected study sample. Drag the top edge to
+resize the floating panel. Select the same tab again to close it.
+
+In **Queue**, select **Add snapshot**, change the model and add another
+snapshot. **Run queue** solves the captured configurations in order and
+opens numbered project tabs without switching away from your work. A failed
+solve stops the queue. Stopping leaves pending snapshots available until
+you close or reload the page. Save any projects you want to keep.
+
+Explore the library
+-------------------
+
+Use **Models** to search 33 experiments by name, solver or material. Each card
+shows D1 power in microwatts for the original settings. **Best view** selects a preview
+for each example. Switch to a common 3D view, geometry projection or fluence
+plane to compare models. The surface and center section use
+individual inverse hyperbolic sine scales. Cyan pixels mark negative samples.
+A negative nodal minimum can be outside the displayed plane. Check mesh and
+boundary resolution before interpreting such a solution. Starred models are
+stored locally in this browser.
+
+The **Checks** list records the default simulations. Its balance check uses
+absolute input minus absorbed and escaping power, divided by input power,
+with a limit of 1e-6. The relative linear residual limit is 1e-8. A separate
+check flags any negative fluence node. In a solved model select **Checks**
+to set tolerances, compare open projects by detector number and export a
+JSON record. A detector change compares to the named gallery baseline even
+after edits. Use consistent apertures, units and sources in comparisons.
+Neither algebraic check measures mesh error or experimental agreement.
+
+Study workflow
+--------------
+
+Select **Studies** on the home screen. Open a card to design a new run,
+or choose **Inspect saved run** to review completed samples offline.
+The editor **Model** menu also lists attached studies. **Keep in project**
+stores up to 12 named definitions. **Run study** stays in the same workspace.
+Open the parameter details while running to inspect the ranges.
+Use **Save study** to retain the results of one run.
+
+.. figure:: images/absorber-study.png
+   :alt: Depth map, sample and detector response for a buried absorber
+
+   Eight depths and five absorption coefficients give 40 samples.
+
+Select a cell, a table row or a sample number to inspect it. Top and depth
+views project all contacts and inclusions onto a plane. Select **Fluence
+section** and solve only the samples you need. A central XZ section is
+cached in this project tab for each exact model. **Open sample in editor**
+creates a separate editable model.
+
+Choose **Maximize**, **Minimize** or **Match** for one detector. Match uses
+absolute deviation from a target in the plotted units. For two axes,
+**Robust** compares each first-axis value under its least favorable
+second-axis setting. It excludes incomplete columns. The result is a
+choice among sampled configurations, without continuous optimization or
+an uncertainty guarantee.
+
+Project files
+-------------
+
 **Save JSON** downloads the project settings for reopening or dropping
 onto the workspace. Older projects saved in this browser remain accessible
 on the home screen at the same address. Use **Save material** to keep an absorption and reduced
@@ -47,8 +118,8 @@ apertures may count the same escaping power.
 
 The system view shows construction geometry. Later inclusions take precedence where objects overlap.
 Visibility switches affect the drawing only. Drag empty space to orbit,
-scroll to zoom or click **Z** on the orientation cube for placement. Double-click an object
-to center it or right-click to hide it. Use the orbit button beside the cube to reset the camera.
+scroll to zoom or click **Z** in the camera toolbar for placement. Double-click an object
+to center it or right-click to hide it. Use **Iso** to reset the camera.
 The lower-right toolbar controls perspective, axes, grid and the domain
 frame. The camera icon saves the rendered canvas as a PNG. Drag the right viewport edge
 to resize the inspector. Use the diagonal arrows above the viewport to hide or show it. Undo and redo apply to edits.
@@ -267,7 +338,7 @@ how much of the difference comes from discretization.
 After a P1 solve, select **Adjoint** or **Absorption sensitivity** in Results and choose
 a detector row in the inspector. Studio repeats the solve on demand with
 adjoint support. Both views share the same detector calculation.
-Try **Deep banana** with the **Y** face of the cube for a side view.
+Try **Deep banana** with the **Y** camera button for a side view.
 
 * **Adjoint** shows the dimensionless response to a unit source at each
   node. The CSV exports the original FEM values.
@@ -347,7 +418,7 @@ spacing or to axes and contact coordinates. In **Detectors**, **Create
 array** replaces the selected aperture with a centered circular or
 rectangular array. Inspect positions and overlaps before solving.
 
-Click a face or edge of the orientation cube to align the camera. In a
+Click **X**, **Y** or **Z** in the floating toolbar to align the camera. In a
 volume result, drag the upper or lower half of the vertical color scale to
 narrow the range. Double-click to reset. Signed differences use a symmetric
 scale with zero centered. The palette menu uses five color stops per ramp.

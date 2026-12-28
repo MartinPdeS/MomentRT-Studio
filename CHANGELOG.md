@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+- Organize the editor around model, compute and analysis tools with collapsible inspector cards, floating camera controls and mesh presets.
+- Review live progress and diagnostics in the viewport. Queue independent snapshots for sequential solves.
+- Support MomentRT 0.19.x and 0.20.x.
+- Browse 33 searchable optical models with native geometry and solved views, signed sections, favorites and numerical checks.
+- Inspect 167 saved samples in 12 studies. Keep named study definitions with projects, preview designs, rank target and worst-case detector responses and solve selected sections on demand.
+- Navigate model components from the model tree, compare detector readings between tabs and export numerical checks with custom tolerances.
+
 ## [0.8.1] - 2026-12-25
 
 - Update the bundled Scientific Renderer to 0.3.0.

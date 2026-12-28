@@ -53,3 +53,14 @@ readme-check:
 
 release-check: readme-check
 	$(PYTHON) -m martinpdes_maintenance.cli check $(if $(VERSION),--version $(VERSION),)
+
+.PHONY: gallery gallery-check
+gallery-check:
+	$(PYTHON) tools/catalog.py
+
+gallery:
+	$(PYTHON) tools/catalog.py --refresh
+	npm --prefix frontend run build
+	$(PYTHON) tools/preview_gallery.py
+	$(PYTHON) tools/study_gallery.py
+	$(MAKE) frontend

@@ -27,6 +27,14 @@ const studyDefaults = {
   detectorRadius: "0.3, 0.5, 0.7",
   sourceRadius: "0.3, 0.5, 0.7",
 };
+function sweepLabels(axis){
+  if(typeof axis[0]!=="number")return axis.map(String);
+  for(let digits=3;digits<=10;digits++){
+    const labels=axis.map(v=>String(+v.toPrecision(digits)));
+    if(new Set(labels).size===axis.length)return labels;
+  }
+  return axis.map(String);
+}
 function sweepAxis(key, text, spacing) {
   const parts = text.split(",").map((s) => s.trim());
   if (
@@ -207,6 +215,7 @@ function renderStudy() {
     $("studyTargets").append(label);
   }
   const detectors = current.model.detectors.map((_, i) => "D" + (i + 1));
+  if (!detectors.includes(study.mapDetector)) study.mapDetector="D1";
   $("mapDetector").replaceChildren(...detectors.map((name) => new Option(name, name)));
   $("parameter").value = key;
   $("secondKey").value = secondKey;
@@ -236,7 +245,9 @@ function renderStudy() {
       : [key, secondKey].includes("sourceNA") && current.model.solver === "P1" && !current.model.sources[study.sources ?? 0]?.coreIndex
         ? "P1 uses injected power only. Choose SP3 or P3 for a launch NA sweep."
         : "Select a parameter to sweep. Add a second axis for a detector response map.");
+  for(const id of ["metric","spacing","spacingB","mapDetector"]) showChoices($(id));
   $("runs").replaceChildren();
+  renderPlan(study);
   $("chart").hidden = !rows.length;
   if (!rows.length) {
     return;
@@ -262,6 +273,7 @@ function renderStudy() {
   const body = table.createTBody();
   for (const [index, row] of rows.entries()) {
     const tr = body.insertRow();
+    tr.onclick = event=>{ if (!event.target.closest("button,details")) highlightRun(index); };
     tr.insertCell().textContent = row.value;
     if (secondKey) tr.insertCell().textContent = row.second;
     for (const name of detectors) {
@@ -326,18 +338,18 @@ function renderStudy() {
       margin: { t: 28, b: 52, l: 74, r: 18 },
       legend: { orientation: "h", y: 1.04 },
       xaxis: {
-        title: { text: label },
+        title: { text: label,standoff:9 }, automargin:true,
         tickmode: secondKey ? "array" : "auto",
         tickvals: study.x,
-        ticktext: study.x.map(String),
+        ticktext: sweepLabels(study.x),
         type: study.spacing === "Log" ? "log" : key === "solver" ? "category" : "linear",
         gridcolor: ink.getPropertyValue("--line"),
       },
       yaxis: {
-        title: { text: secondKey ? labelB : $("metric").selectedOptions[0].textContent },
+        title: { text: secondKey ? labelB : $("metric").selectedOptions[0].textContent, standoff: 9 }, automargin:true,
         tickmode: secondKey ? "array" : "auto",
         tickvals: secondKey ? study.y : undefined,
-        ticktext: secondKey ? study.y.map(String) : undefined,
+        ticktext: secondKey ? sweepLabels(study.y) : undefined,
         type: study.spacingB === "Log" && secondKey ? "log" : secondKey === "solver" ? "category" : "linear",
         gridcolor: ink.getPropertyValue("--line"),
       },
@@ -435,7 +447,7 @@ $("stopStudy").onclick = () => {
   renderStudy();
 };
 $("saveSweep").onclick = () => {
-  const { resume, controller, ...study } = current.study;
+  const { resume, controller, samples, ...study } = current.study;
   download("study.json", JSON.stringify({ momentrt: 3, model: current.model, study }), "application/json");
 };
 $("loadSweep").onclick = () => $("sweepFile").click();
@@ -523,10 +535,11 @@ $("startStudy").onclick = async () => {
     $("progress").textContent = error.message;
     return;
   }
-  Object.assign(s, { running: true, paused: false, stop: false, rows: [] });
+  Object.assign(s, { running: true, paused: false, stop: false, rows: [], selected:null,pinned:false });
   s.controller = new AbortController();
   const solutions = new Map();
   const total = s.x.length * s.y.length;
+  recordEvent(tab,"Study started · "+total+" samples");
   let elapsed = 0;
   try {
     for (const second of s.y)
@@ -561,7 +574,9 @@ $("startStudy").onclick = async () => {
         if (result.energy?.incoming_power > 0)
           for (const [name, reading] of Object.entries(power))
             coupling[name] = (100 * reading) / result.energy.incoming_power;
-        s.rows.push({ value, second, power, coupling, valid: !!result.valid, report: result.report });
+        s.rows.push({ value, second, power, coupling, valid: !!result.valid, report: result.report ?? "No report" });
+        recordEvent(tab,"Sample "+s.rows.length+" / "+total+" · "+(result.valid?"Solved":"Check model"));
+        if(!s.pinned)s.selected=s.rows.length-1;
       }
   } finally {
     s.status =
@@ -575,6 +590,7 @@ $("startStudy").onclick = async () => {
         : (solutions.size === 1 ? " transport solve" : " transport solves")) : "") +
       " · Check sampling warnings. View 3D recomputes a selected run.";
     s.running = false;
+    recordEvent(tab,s.status);
     delete s.controller;
     s.resume = null;
     if (current === tab && tab.study === s && tab.group === "Studies") renderStudy();
@@ -583,7 +599,9 @@ $("startStudy").onclick = async () => {
 function highlightRun(index) {
   const rows = $("runs").querySelectorAll("tbody tr");
   rows.forEach((row, i) => row.classList.toggle("picked", i === index));
-  rows[index]?.scrollIntoView({ block: "nearest" });
+  current.study.selected=index;
+  current.study.pinned=true;
+  renderSample(current.study);
   const row = current.study.rows[index];
   if (!row) return;
   Plotly.relayout($("chart"), {
@@ -636,3 +654,170 @@ $("playStudy").onclick = () => {
   }, 700);
 };
 for (const format of ["png", "svg"]) $("study" + format.toUpperCase()).onclick = () => exportPlot($("chart"), format);
+
+// Only definitions travel with a model. Run data stays in its own study file.
+function studyDefinition(s) {
+  if (!s || !Object.hasOwn(studyDefaults,s.key) ||
+      (s.secondKey && (!Object.hasOwn(studyDefaults,s.secondKey)||s.key===s.secondKey)) ||
+      !["power","coupling"].includes(s.metric)) throw Error("Invalid study axes");
+  const plan={worst:s.worst===true,title:String(s.title||"Detector response").slice(0,60),metric:s.metric,
+    mapDetector:/^D([1-9]|1[0-6])$/.test(s.mapDetector)?s.mapDetector:"D1",
+    goal:["Minimize","Match"].includes(s.goal)?s.goal:"Maximize",
+    target:Number.isFinite(s.target)?s.target:0,preview:["field","depth"].includes(s.preview)?s.preview:"top"};
+  for(const [key,suffix] of [["key",""],["secondKey","B"]]){
+    plan[key]=s[key]||"";
+    const text=plan["series"+suffix]=String(s["series"+suffix]||"");
+    const spacing=plan["spacing"+suffix]=s["spacing"+suffix]||"List";
+    if(!["Linear","Log","List"].includes(spacing)||text.length>360) throw Error("Check spacing and values");
+    if(plan[key]) sweepAxis(plan[key],text,spacing);
+  }
+  for(const type of Object.keys(types))if(Number.isInteger(s[type])&&s[type]>=0&&s[type]<16)plan[type]=s[type];
+  return plan;
+}
+
+function renderPlan(s) {
+  $("studyName").textContent=s.title||"Detector response";
+  $("planTitle").value=s.title||"";
+  $("goal").value=s.goal||"Maximize";
+  $("goalTarget").value=s.target??0;
+  $("worstLabel").hidden=!s.secondKey;
+  $("worstCase").checked=!!s.worst;
+  $("worstCase").onchange=()=>{s.worst=$("worstCase").checked;renderSample(s)};
+  $("targetLabel").firstChild.textContent=s.metric==="power"?"Target µW":"Target %";
+  $("targetLabel").hidden=s.goal!=="Match";
+  $("sampleView").value=s.preview||"top";
+  for(const id of ["freshPlan","keepPlan","loadSweep","planTitle"]) $(id).disabled=!!s.running;
+  $("planList").replaceChildren();
+  for(const [i,p] of current.plans.entries()){
+    const item=document.createElement("div");
+    button(item,p.title,()=>{current.study={...p,rows:[]};renderStudy()}).disabled=!!s.running;
+    const remove=button(item,"×",()=>{current.plans.splice(i,1);current.dirty=true;render()});
+    remove.disabled=!!s.running;
+    remove.title="Remove "+p.title;
+    $("planList").append(item);
+  }
+  try{
+    const x=sweepAxis(s.key,s.series,s.spacing);
+    const y=s.secondKey?sweepAxis(s.secondKey,s.seriesB,s.spacingB):[null];
+    s.samples=y.flatMap(second=>x.map(value=>({value,second})));
+    const n=s.samples.length;
+    $("planSummary").textContent=[current.model.name,current.model.solver,n+" samples",s.rows.length+" recorded",s.rows.filter(r=>!r.valid).length+" unresolved"].join("   ·   ");
+    $("emptyResponse").textContent=(s.secondKey?"Response map":"Response curve")+" · "+$("parameter").selectedOptions[0].textContent+(s.secondKey?" × "+$("secondKey").selectedOptions[0].textContent:"");
+    const preview=document.createElement("div");
+    preview.className="sampleGrid";
+    preview.style.gridTemplateColumns="repeat("+x.length+",1fr)";
+    for(const [i,row] of s.samples.entries()){
+      const cell=button(preview,String(i+1),()=>{s.selected=i;renderSample(s)});
+      cell.title=[row.value,row.second].filter(v=>v!=null).join(" / ");
+    }
+    $("emptyResponse").append(preview);
+  }catch(error){
+    s.samples=[];
+    $("planSummary").textContent=error.message;
+    $("emptyResponse").textContent="Check the parameter values.";
+  }
+  $("emptyResponse").hidden=!!s.rows.length;
+  renderSample(s);
+}
+
+function renderSample(s) {
+  if(current.dock==="Diagnostics")updateActivity();
+  const idx=Math.min(s.selected??0,Math.max(0,s.samples.length-1));
+  const row=s.rows[idx]||s.samples[idx];
+  const image=$("studyImage"),detail=$("studyDetail"),best=$("studyBest");
+  for (const el of [image,detail,best,$("activePoint")])el.replaceChildren();
+  for(const [i,r] of s.samples.entries())$("activePoint").add(new Option("#"+(i+1)+"   ·   "+[r.value,r.second].filter(v=>v!=null).join(" / "),i));
+  $("activePoint").value=String(idx);
+  $("previousPoint").disabled=idx<=0;
+  $("nextPoint").disabled=idx>=s.samples.length-1;
+  $("usePoint").disabled=true;
+  document.querySelectorAll(".sampleGrid button").forEach((el,i)=>el.setAttribute("aria-pressed",String(i===idx)));
+  if(!row)return;
+  let m;
+  try {m=studyModel(current.model,s,row)} catch(e){image.textContent=e.message;return}
+  $("usePoint").disabled=false;
+  $("usePoint").onclick=()=>openProject({...m,name:m.name+" · #"+(idx+1)});
+  const z=s.preview==="depth";
+  if(s.preview==="field"){
+    const cache=(current.studyFields??=new Map());
+    const key=JSON.stringify(m);
+    if(cache.has(key))image.append(opticalPreview(cache.get(key),true));
+    else {
+      const load=button(image,"Solve this section",async()=>{
+        load.disabled=true;
+        load.textContent="Solving…";
+        try{
+          const data=await evaluate({model:m},"solve");
+          if(!data.grid)throw Error(data.report||"No section available");
+          const [nx,ny,nz]=data.grid.shape;
+          const section=Array.from({length:nz},(_,k)=>Array.from({length:nx},(_,i)=>data.grid.values[(i*ny+Math.floor(ny/2))*nz+k]));
+          if(cache.size>=144)cache.delete(cache.keys().next().value);
+          cache.set(key,{section,model:m});
+          if(load.isConnected)image.replaceChildren(opticalPreview(cache.get(key),true));
+        }catch(e){load.disabled=false;load.textContent="Retry section";notify(e.message)}
+      });
+    }
+  }else{
+    image.append(modelProjection(m,z));
+  }
+  const measurement=s.metric==="power"?" µW":"%";
+  const line=(parent,title,value)=>{
+    const el=document.createElement("div"),valueLabel=document.createElement("b");
+    valueLabel.textContent=value;
+    el.append(title,valueLabel);
+    parent.append(el);
+  };
+  line(detail,"Sample "+(idx+1),s.rows[idx]?(row.valid?"Solved":"Unresolved"):"Planned");
+  for(const [key,id,val] of [[s.key,"parameter",row.value],[s.secondKey,"secondKey",row.second]])
+    if(key)line(detail,$(id).selectedOptions[0]?.textContent||key,val+" "+(inputUnits[inclusionParameters[key]??key]||""));
+  for (const [id,value] of Object.entries(row[s.metric]||{}))line(detail,id,+value.toPrecision(5)+measurement);
+  const target=s.target??0;
+  const candidates=s.rows.map((r,i)=>({i,val:r[s.metric][s.mapDetector],valid:r.valid})).filter(c=>c.valid&&Number.isFinite(c.val));
+  const score=c=>s.goal==="Match"?Math.abs(c.val-target):s.goal==="Minimize"?c.val:-c.val;
+  let pick;
+  if(s.secondKey && s.worst){
+    const worst=[];
+    for(const x of s.x||[]){
+      const column=candidates.filter(c=>s.rows[c.i].value===x);
+      if(column.length===s.y.length)worst.push(column.sort((a,b)=>score(b)-score(a))[0]);
+    }
+    pick=worst.sort((a,b)=>score(a)-score(b))[0];
+    line(best,"Best worst case",s.mapDetector);
+    if(pick)line(best,$("parameter").selectedOptions[0].textContent,s.rows[pick.i].value);
+  }else{
+    pick=candidates.sort((a,b)=>score(a)-score(b))[0];
+    line(best,"Best sampled result",s.mapDetector);
+  }
+  line(best,s.goal==="Match"?"Closest to "+target+measurement:s.goal||"Maximize",pick?+pick.val.toPrecision(5)+measurement:"Awaiting data");
+  if(pick)button(best,"Inspect sample "+(pick.i+1),()=>highlightRun(pick.i));
+  else line(best,"Channel",m.sources.length+" source"+(m.sources.length===1?"":"s")+" · "+m.detectors.length+" detector"+(m.detectors.length===1?"":"s"));
+}
+
+$("keepPlan").onclick=()=>{
+  try{
+    const p=studyDefinition(current.study);
+    const i=current.plans.findIndex(old=>old.title===p.title);
+    if(i<0&&current.plans.length>=12)throw Error("Keep up to 12 studies in a project.");
+    if(i>=0&&!confirm("Replace "+p.title+"?"))return;
+    current.plans[i<0?current.plans.length:i]=p;
+    current.dirty=true;render();
+  }catch(e){notify(e.message)}
+};
+$("freshPlan").onclick=()=>{current.study=null;renderStudy()};
+$("planTitle").oninput=()=>{current.study.title=$("planTitle").value;$("studyName").textContent=current.study.title||"Detector response"};
+for(const [id,key] of [["sampleView","preview"],["goal","goal"],["goalTarget","target"]]){
+  $(id).onchange=()=>{
+    current.study[key]=key==="target"?Number($(id).value):$(id).value;
+    renderSample(current.study);
+    $("targetLabel").hidden=current.study.goal!=="Match";
+  };
+}
+$("activePoint").onchange=()=>{
+  current.study.pinned=true;
+  const idx=+$("activePoint").value;
+  if(current.study.rows[idx])highlightRun(idx);
+  else {current.study.selected=idx;renderSample(current.study)}
+};
+for(const [id,delta] of [["previousPoint",-1],["nextPoint",1]])$(id).onclick=()=>{
+  $("activePoint").selectedIndex+=delta;$("activePoint").onchange();
+};

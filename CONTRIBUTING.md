@@ -37,3 +37,15 @@ place both repositories alongside this one and run `npm ci --prefix frontend`
 in each library. Run `node frontend/sync-shared.mjs --refresh` here, followed
 by `make frontend`, `make check` and `make browser`. Review the changes to
 `frontend/shared.json` and the generated files together.
+
+## Maintain the optical gallery
+
+Edit `examples/catalog.json` to change a model or its optional study. Give each model a unique name. Studio uses that name to associate detector baselines, native previews and saved study rows with the model.
+
+Set each entry’s `preview` for **Best view**. Use `solution` for volumetric fluence, `geometry` for the native 3D model, `surface` for the solved XY surface or `section` for the central XZ fluence. Use `top` and `depth` for geometry projections when source spacing or inclusion depth is the main point. These projections include objects outside the central plane.
+
+1. Run `make gallery-check` before updating references. It solves every model and compares detector powers in µW using a relative tolerance of 1% and an absolute tolerance of 1e-8 µW. Investigate differences before accepting a new baseline.
+2. Run `make gallery` with Chromium available after reviewing the changes. This replaces the reference readings and signed sections, captures geometry and solution views, reruns the studies and builds the packaged assets. Review changes in both `frontend/src/` and `momentrt_studio/assets/`.
+3. Run `make gallery-check`, `make check` and `make browser`. In Studio, open **Checks** and expand the changed models to inspect their signed minima, power balance and detector readings. Open **Studies** and inspect the saved samples against their parameter definitions.
+
+The regression checks require finite fields, finite nonnegative detector powers, relative power imbalance at most 1e-6 and linear residual at most 1e-8. A negative nodal fluence is reported separately. A repeatable solution can still fail that physical check. Inspect mesh refinement, source resolution and transport approximation before using the readings quantitatively. Agreement with a stored run does not establish agreement with experimental measurements.

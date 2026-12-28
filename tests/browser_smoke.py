@@ -1,6 +1,7 @@
 """Open the installed editor and solve a contact model on a free loopback port."""
 
 from __future__ import annotations
+import json
 import subprocess
 import sys
 from playwright.sync_api import sync_playwright
@@ -25,6 +26,7 @@ try:
         page.goto(url)
         page.locator("#filters").get_by_text("Inclusions", exact=True).click()
         page.locator(".model").filter(has_text="Two contrasts").click()
+        page.wait_for_selector("#editor", timeout=5000)
         page.keyboard.press("Control+k")
         page.locator("#query").fill("2 inclusion")
         page.keyboard.press("Enter")
@@ -41,10 +43,23 @@ try:
                 return Math.abs(footer.bottom - innerHeight) <= 1 &&
                     rect("cube").left > stage.right - 100 &&
                     rect("viewActions").bottom <= stage.bottom &&
-                    rect("viewActions").top > stage.bottom - 60 &&
+                    rect("viewActions").top >= stage.top && rect("viewActions").top < stage.top + 85 &&
                     rect("infoView").bottom <= footer.bottom &&
                     rect("nodeCount").right <= rect("cellCount").left;
             }""", timeout=5000)
+        assert page.locator("#fields .settingsCard").count() >= 2
+        page.click("#viewPresets")
+        page.locator("#viewChoices").get_by_text("Top", exact=True).click()
+        page.wait_for_function("scene.el === Math.PI / 2")
+        page.click("#iso")
+        page.wait_for_function("scene.el === 0.56")
+        page.click("#consoleTab")
+        assert page.is_visible("#activityDock")
+        page.click("#queueTab")
+        page.click("#dockAction")
+        assert page.evaluate("pendingModels.length === 1 && pendingModels[0] !== current.model")
+        page.locator("#dockBody").get_by_text("Remove", exact=True).click()
+        page.click("#closeDock")
         page.click("#gridSwitch")
         assert page.evaluate("current.grid")
         page.click("#gridSwitch")
@@ -272,6 +287,53 @@ try:
         powers = page.evaluate("current.study.rows.map(row => row.power.D1)")
         assert len(powers) == 3 and powers[2] > powers[0]
         assert abs(2 * powers[1] - powers[0] - powers[2]) < 1e-10
+        assert not errors, errors
+        page.click("#back")
+        page.locator("#libraryModes").get_by_text("Studies", exact=True).click()
+        page.locator("article").filter(has_text="Absorber depth").locator(".snapshot").click()
+        page.wait_for_selector("#chart .main-svg")
+        assert page.locator("#runs tbody tr").count() == 40
+        page.select_option("#sampleView", "depth")
+        page.check("#worstCase")
+        page.locator("#studyBest button").click()
+        assert page.input_value("#activePoint") == "39"
+        page.click("#keepPlan")
+        page.click("#treeButton")
+        page.wait_for_selector("#modelTree button:has-text('Absorber depth')")
+        page.keyboard.press("Escape")
+        with page.expect_download() as save:
+            page.click("#save")
+        saved = save.value.path()
+        assert json.loads(saved.read_text())["plans"][0]["worst"]
+        count = page.evaluate("tabs.length")
+        page.set_input_files("#file", saved)
+        page.wait_for_function(f"tabs.length === {count+1}")
+        assert page.evaluate("current.plans[0].worst")
+        page.click("#run")
+        page.wait_for_selector("#state:text-is('Solved')", timeout=95000)
+        page.click("#consoleTab")
+        assert "Solved" in page.inner_text("#dockBody")
+        page.click("#diagnostics")
+        assert "Linear residual" in page.inner_text("#dockBody")
+        page.click("#closeDock")
+        page.locator(".analysisHeader").get_by_text("Checks", exact=True).click()
+        page.wait_for_selector(".numericalChecks")
+        assert "D1 change from gallery" in page.inner_text(".numericalChecks")
+        page.locator(".analysisTools input").first.fill("0")
+        page.keyboard.press("Tab")
+        assert page.locator('.numericalChecks [data-state="✗"]').count()
+        page.click("#back")
+        page.locator("#libraryModes").get_by_text("Models", exact=True).click()
+        assert page.input_value("[aria-label='Preview plane']") == "auto"
+        assert page.locator('#gallery [data-preview="depth"] canvas').count() > 0
+        assert page.locator('#gallery [data-preview="solution"] img').count() > 0
+        page.fill("#findExperiment", "Deep banana")
+        assert page.locator("#gallery .model").count() == 1
+        assert page.locator('#gallery [data-preview="section"] canvas').count() == 1
+        page.select_option("[aria-label='Preview plane']", "geometry")
+        page.locator("#gallery img").evaluate("img=>img.decode()")
+        page.select_option("[aria-label='Preview plane']", "section")
+        assert page.locator("#gallery canvas").count() == 1
         assert not errors, errors
         browser.close()
 finally:

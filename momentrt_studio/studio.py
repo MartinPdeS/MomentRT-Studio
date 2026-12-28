@@ -270,6 +270,13 @@ def evaluate(
             }
             response["compute"] = f"{result.diagnostics.get('backend', 'cpu').upper()} · {result.diagnostics.get('precision', 'float64')} · {result.diagnostics['method'].upper()}"
         response["readings"] = {key: item.collected_power.to("uW").magnitude for key, item in result.detectors.items()}
+        if action == "solve":
+            response["footprintErrors"] = {
+                name: float(abs((item.sampled_area / item.geometric_area).to("").magnitude - 1))
+                for name, item in result.detectors.items()
+            }
+            if hasattr(result, "verify"):
+                response["verification"] = result.verify()
         if action == "measure" and apertures is not None:
             if detector not in detectors:
                 raise ValueError("Choose one fiber and up to 256 apertures.")

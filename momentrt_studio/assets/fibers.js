@@ -2,62 +2,6 @@
 
 // Disk radius remains the geometry shared by picking, meshing and saved projects.
 // The presence of NA distinguishes a fiber from a full-hemisphere disk.
-const fiberExamples = [
-  [
-    "Single-fiber reflectance",
-    "Fibers",
-    "Launch and collect through one core. Check the near-source P1 approximation carefully.",
-    {
-      baseScattering: 4, contactStep: 0.2,
-      sources: [{ x: 0, y: 0, radius: 0.8, power: 1, efficiency: 0.8, na: 0.5, couplingIndex: 1.4 }],
-      detectors: [{ x: 0, y: 0, radius: 0.8, na: 0.5, couplingIndex: 1.4 }],
-    },
-  ],
-  [
-    "Six around one",
-    "Fibers",
-    "Six launch fibers surround one receiver. Compare the six paths in Matrix.",
-    {
-      contactStep: 0.25,
-      sources: Array.from({ length: 6 }, (_, index) => {
-        const angle = index * Math.PI / 3;
-        return { x: 1.65 * Math.cos(angle), y: 1.65 * Math.sin(angle), radius: 0.45,
-          power: 0.2, efficiency: 0.8, na: 0.22, couplingIndex: 1.4 };
-      }),
-      detectors: [{ x: 0, y: 0, radius: 0.5, na: 0.39, couplingIndex: 1.4 }],
-    },
-  ],
-  [
-    "Collection NA",
-    "Fibers",
-    "Two receivers share an aperture. Double NA to collect four times the Lambertian power.",
-    {
-      detectors: [0.22, 0.44].map((na) => ({ x: 1, y: 0, radius: 0.65, na, couplingIndex: 1.4 })),
-    },
-  ],
-  [
-    "Tilted Gaussian",
-    "Fibers",
-    "Rotate S1 toward either receiver in P3. Compare D1 and D2 before and after reversing the azimuth.",
-    {
-      solver: "P3", step: 0.65, contactStep: 0.45, baseScattering: 2,
-      sources: [{ x: 0, y: 0, radius: 0.65, power: 1, efficiency: 0.9, na: 0.5, couplingIndex: 1.4,
-        coreIndex: 1.46, tilt: 25, azimuth: 0, beam: 1, sigma: 8 }],
-      detectors: [-1.6, 1.6].map(x => ({ x, y: 0, radius: 0.65, na: 0.55, couplingIndex: 1.4, coreIndex: 1.46 })),
-    },
-  ],
-  [
-    "Launch cone",
-    "Fibers",
-    "Sweep S1 numerical aperture in SP3 with fixed coupled power.",
-    {
-      solver: "SP3",
-      sources: [{ x: -1, y: 0, radius: 0.75, power: 1, efficiency: 0.9, na: 0.5, couplingIndex: 1.4 }],
-      detectors: [{ x: 1, y: 0, radius: 0.65, na: 0.39, couplingIndex: 1.4 }],
-    },
-  ],
-];
-
 const fiberParameters = {
   sourceNA: { type: "sources", key: "na", label: "S1 launch NA", series: "0.22, 0.39, 0.5" },
   detectorNA: { type: "detectors", key: "na", label: "D1 collection NA", series: "0.22, 0.39, 0.5" },

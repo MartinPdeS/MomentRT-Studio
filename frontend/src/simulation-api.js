@@ -22,6 +22,7 @@ async function evaluate(tab, action, detector, reference = false) {
         if (message.error) throw Error(message.error);
         if (message.result) return message.result;
         tab.state = message.stage + "…";
+        if(tabs.includes(tab))recordEvent(tab,tab.state);
         if (current === tab) $("state").textContent = tab.state;
       }
     }

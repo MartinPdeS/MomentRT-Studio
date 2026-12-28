@@ -74,9 +74,18 @@ sections:
       Open **Fibers** in the gallery. **Six around one** places six launch fibers around a central receiver. Use **Matrix** to compare paths, or try **Collection NA** to see how two receivers with identical footprints accept different fractions of light.
 
       Choose **Optical fiber** under **Sources** or **Detectors** to set core diameter, numerical aperture and coupling index. Open **Direction & interface** for tilt, Fresnel loss and launch profiles. Try **Tilted Gaussian** in P3 and reverse the azimuth to swap the stronger detector. Near-source power can differ substantially from Monte Carlo. Studio 0.4 requires MomentRT 0.19.x. GPU options require a device-enabled OptiFEM build. See `optical fibers <https://github.com/MartinPdeS/MomentRT-Studio/blob/master/docs/index.rst#optical-fibers>`__ for the assumptions.
+  - title: How deep is the absorber?
+    content: |
+      Open **Studies → Absorber depth and contrast → Inspect saved run**. Select **Depth projection** and compare D1 with D2 as the target moves. Each square in the response map is a solved sample. Choose **Robust** to rank depths by their worst response across all five absorption coefficients.
+
+      .. image:: https://raw.githubusercontent.com/MartinPdeS/MomentRT-Studio/HEAD/docs/images/absorber-study.png
+         :alt: Forty samples of a two-detector response with a depth projection and a response map
+
+      The `model library <https://github.com/MartinPdeS/MomentRT-Studio/blob/master/examples/catalog.json>`__ contains 33 models and 12 studies with 167 saved samples. Inspect signed surface and section maps or open **Checks** for numerical diagnostics. The saved readings are simulation baselines. They do not establish accuracy against measured data.
+
   - title: Take the experiment with you
     content: |
-      - **Save JSON** preserves the model for another session or computer.
+      - **Keep in project** attaches named studies. **Save JSON** preserves the model and those definitions for another session or computer.
       - **Python** exports a script that rebuilds the setup and runs it with MomentRT.
       - **Studies** sweeps one or two parameters. Save the study to keep the tested configurations, readings and reports.
       - **CSV** exports numerical data. **PNG** and **SVG** export charts.

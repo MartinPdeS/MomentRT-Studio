@@ -1,0 +1,2034 @@
+[
+  {
+    "group": "Diffusion",
+    "hint": "Measure diffuse return from a uniform phantom.",
+    "model": {
+      "name": "Contact sensor",
+      "sample": "Uniform",
+      "solver": "P1",
+      "compute": "cpu",
+      "workers": 6,
+      "view": "volume",
+      "width": 6,
+      "depth": 4,
+      "step": 0.5,
+      "meshType": "Tetrahedral",
+      "refine": "Both",
+      "adapt": "Manual",
+      "monitor": 0,
+      "targetError": 1,
+      "maxPasses": 5,
+      "contactStep": 0.35,
+      "contactDistance": 0.3,
+      "displayStep": 0.25,
+      "baseAbsorption": 0.02,
+      "baseScattering": 1,
+      "layerAbsorption": 0.04,
+      "layerScattering": 1.5,
+      "index": 1.4,
+      "anisotropy": 0.8,
+      "thickness": 1,
+      "wavelength": 850,
+      "reflectance": 0,
+      "sources": [
+        {
+          "x": -1,
+          "y": 0,
+          "radius": 0.8,
+          "power": 1
+        }
+      ],
+      "detectors": [
+        {
+          "x": 1,
+          "y": 0,
+          "radius": 0.8
+        }
+      ],
+      "spheres": []
+    },
+    "study": {
+      "title": "Power and linearity",
+      "key": "power",
+      "series": "0.1, 2, 11",
+      "spacing": "Linear"
+    },
+    "preview": "solution"
+  },
+  {
+    "group": "Asymmetry",
+    "hint": "Compare D1 and D2 with an absorber beneath the right arm.",
+    "model": {
+      "name": "Off-center absorber",
+      "sample": "Uniform",
+      "solver": "P1",
+      "compute": "cpu",
+      "workers": 6,
+      "view": "volume",
+      "width": 6,
+      "depth": 4,
+      "step": 0.5,
+      "meshType": "Tetrahedral",
+      "refine": "Both",
+      "adapt": "Manual",
+      "monitor": 0,
+      "targetError": 1,
+      "maxPasses": 5,
+      "contactStep": 0.165,
+      "contactDistance": 0.3,
+      "displayStep": 0.25,
+      "baseAbsorption": 0.02,
+      "baseScattering": 1,
+      "layerAbsorption": 0.04,
+      "layerScattering": 1.5,
+      "index": 1.4,
+      "anisotropy": 0.8,
+      "thickness": 1,
+      "wavelength": 850,
+      "reflectance": 0,
+      "detectors": [
+        {
+          "x": -2,
+          "y": 0,
+          "radius": 0.56
+        },
+        {
+          "x": 2,
+          "y": 0,
+          "radius": 0.56
+        }
+      ],
+      "spheres": [
+        {
+          "x": 1,
+          "y": 0,
+          "z": 1,
+          "radius": 0.8,
+          "absorption": 0.6,
+          "scattering": 1
+        }
+      ],
+      "sources": [
+        {
+          "x": 0,
+          "y": 0,
+          "radius": 0.56,
+          "power": 1
+        }
+      ]
+    },
+    "study": {
+      "title": "Absorber depth and contrast",
+      "key": "sphereDepth",
+      "series": "0.9, 3, 8",
+      "spacing": "Linear",
+      "secondKey": "sphereAbsorption",
+      "seriesB": "0.05, 0.6, 5",
+      "spacingB": "Log"
+    },
+    "preview": "depth"
+  },
+  {
+    "group": "Sensitivity",
+    "hint": "Solve, select Absorption sensitivity and click Y to inspect the 5 mm separation.",
+    "model": {
+      "name": "Deep banana",
+      "sample": "Uniform",
+      "solver": "P1",
+      "compute": "cpu",
+      "workers": 6,
+      "view": "volume",
+      "width": 8,
+      "depth": 5,
+      "step": 0.5,
+      "meshType": "Tetrahedral",
+      "refine": "Both",
+      "adapt": "Manual",
+      "monitor": 0,
+      "targetError": 1,
+      "maxPasses": 5,
+      "contactStep": 0.165,
+      "contactDistance": 0.3,
+      "displayStep": 0.25,
+      "baseAbsorption": 0.02,
+      "baseScattering": 1,
+      "layerAbsorption": 0.04,
+      "layerScattering": 1.5,
+      "index": 1.4,
+      "anisotropy": 0.8,
+      "thickness": 1,
+      "wavelength": 850,
+      "reflectance": 0,
+      "sources": [
+        {
+          "x": -2.5,
+          "y": 0,
+          "radius": 0.56,
+          "power": 1
+        }
+      ],
+      "detectors": [
+        {
+          "x": 2.5,
+          "y": 0,
+          "radius": 0.56
+        }
+      ],
+      "spheres": []
+    },
+    "study": {
+      "title": "Separation and return",
+      "key": "distance",
+      "series": "1.25, 5.5, 10",
+      "spacing": "Linear"
+    },
+    "preview": "section"
+  },
+  {
+    "group": "Asymmetry",
+    "hint": "Compare the same detector pair without the absorber.",
+    "model": {
+      "name": "Symmetric control",
+      "sample": "Uniform",
+      "solver": "P1",
+      "compute": "cpu",
+      "workers": 6,
+      "view": "volume",
+      "width": 6,
+      "depth": 4,
+      "step": 0.5,
+      "meshType": "Tetrahedral",
+      "refine": "Both",
+      "adapt": "Manual",
+      "monitor": 0,
+      "targetError": 1,
+      "maxPasses": 5,
+      "contactStep": 0.165,
+      "contactDistance": 0.3,
+      "displayStep": 0.25,
+      "baseAbsorption": 0.02,
+      "baseScattering": 1,
+      "layerAbsorption": 0.04,
+      "layerScattering": 1.5,
+      "index": 1.4,
+      "anisotropy": 0.8,
+      "thickness": 1,
+      "wavelength": 850,
+      "reflectance": 0,
+      "detectors": [
+        {
+          "x": -2,
+          "y": 0,
+          "radius": 0.56
+        },
+        {
+          "x": 2,
+          "y": 0,
+          "radius": 0.56
+        }
+      ],
+      "sources": [
+        {
+          "x": 0,
+          "y": 0,
+          "radius": 0.56,
+          "power": 1
+        }
+      ],
+      "spheres": []
+    },
+    "study": {
+      "title": "Mirror symmetry",
+      "key": "baseAbsorption",
+      "series": "0.005, 0.2, 9",
+      "spacing": "Log"
+    },
+    "preview": "top"
+  },
+  {
+    "group": "Asymmetry",
+    "hint": "Two offset sources share 1 mW in a 4 to 1 ratio.",
+    "model": {
+      "name": "Unequal beams",
+      "sample": "Uniform",
+      "solver": "P1",
+      "compute": "cpu",
+      "workers": 6,
+      "view": "volume",
+      "width": 6,
+      "depth": 4,
+      "step": 0.5,
+      "meshType": "Tetrahedral",
+      "refine": "Both",
+      "adapt": "Manual",
+      "monitor": 0,
+      "targetError": 1,
+      "maxPasses": 5,
+      "contactStep": 0.35,
+      "contactDistance": 0.3,
+      "displayStep": 0.25,
+      "baseAbsorption": 0.02,
+      "baseScattering": 1,
+      "layerAbsorption": 0.04,
+      "layerScattering": 1.5,
+      "index": 1.4,
+      "anisotropy": 0.8,
+      "thickness": 1,
+      "wavelength": 850,
+      "reflectance": 0,
+      "sources": [
+        {
+          "x": -1.6,
+          "y": -1.2,
+          "radius": 0.65,
+          "power": 0.8
+        },
+        {
+          "x": -1,
+          "y": 1.4,
+          "radius": 0.45,
+          "power": 0.2
+        }
+      ],
+      "detectors": [
+        {
+          "x": 1.6,
+          "y": 0,
+          "radius": 0.8
+        }
+      ],
+      "spheres": []
+    },
+    "preview": "surface"
+  },
+  {
+    "group": "Asymmetry",
+    "hint": "Follow the field across both lateral axes in a layered phantom.",
+    "model": {
+      "name": "Diagonal probe",
+      "sample": "Layered",
+      "solver": "P1",
+      "compute": "cpu",
+      "workers": 6,
+      "view": "volume",
+      "width": 6,
+      "depth": 4,
+      "step": 0.5,
+      "meshType": "Tetrahedral",
+      "refine": "Both",
+      "adapt": "Manual",
+      "monitor": 0,
+      "targetError": 1,
+      "maxPasses": 5,
+      "contactStep": 0.35,
+      "contactDistance": 0.3,
+      "displayStep": 0.25,
+      "baseAbsorption": 0.02,
+      "baseScattering": 1,
+      "layerAbsorption": 0.04,
+      "layerScattering": 1.5,
+      "index": 1.4,
+      "anisotropy": 0.8,
+      "thickness": 1,
+      "wavelength": 850,
+      "reflectance": 0,
+      "sources": [
+        {
+          "x": -1.5,
+          "y": 1.5,
+          "radius": 0.65,
+          "power": 1
+        }
+      ],
+      "detectors": [
+        {
+          "x": 1.4,
+          "y": -1,
+          "radius": 0.75
+        }
+      ],
+      "spheres": []
+    },
+    "preview": "geometry"
+  },
+  {
+    "group": "Sensitivity",
+    "hint": "Switch the adjoint between detectors 1.5 and 4 mm from S1.",
+    "model": {
+      "name": "Near and far",
+      "sample": "Uniform",
+      "solver": "P1",
+      "compute": "cpu",
+      "workers": 6,
+      "view": "volume",
+      "width": 6,
+      "depth": 4,
+      "step": 0.5,
+      "meshType": "Tetrahedral",
+      "refine": "Both",
+      "adapt": "Manual",
+      "monitor": 0,
+      "targetError": 1,
+      "maxPasses": 5,
+      "contactStep": 0.35,
+      "contactDistance": 0.3,
+      "displayStep": 0.25,
+      "baseAbsorption": 0.02,
+      "baseScattering": 1,
+      "layerAbsorption": 0.04,
+      "layerScattering": 1.5,
+      "index": 1.4,
+      "anisotropy": 0.8,
+      "thickness": 1,
+      "wavelength": 850,
+      "reflectance": 0,
+      "detectors": [
+        {
+          "x": -0.5,
+          "y": 0,
+          "radius": 0.5
+        },
+        {
+          "x": 2,
+          "y": 0,
+          "radius": 0.5
+        }
+      ],
+      "sources": [
+        {
+          "x": -2,
+          "y": 0,
+          "radius": 0.55,
+          "power": 1
+        }
+      ],
+      "spheres": []
+    },
+    "study": {
+      "title": "Scattering and range",
+      "key": "baseScattering",
+      "series": "0.5, 4, 10",
+      "spacing": "Log"
+    },
+    "preview": "solution"
+  },
+  {
+    "group": "Sensitivity",
+    "hint": "Locate a centered absorber within the sensitivity volume.",
+    "model": {
+      "name": "Buried target",
+      "sample": "Uniform",
+      "solver": "P1",
+      "compute": "cpu",
+      "workers": 6,
+      "view": "volume",
+      "width": 6,
+      "depth": 4,
+      "step": 0.5,
+      "meshType": "Tetrahedral",
+      "refine": "Both",
+      "adapt": "Manual",
+      "monitor": 0,
+      "targetError": 1,
+      "maxPasses": 5,
+      "contactStep": 0.35,
+      "contactDistance": 0.3,
+      "displayStep": 0.25,
+      "baseAbsorption": 0.02,
+      "baseScattering": 1,
+      "layerAbsorption": 0.04,
+      "layerScattering": 1.5,
+      "index": 1.4,
+      "anisotropy": 0.8,
+      "thickness": 1,
+      "wavelength": 850,
+      "reflectance": 0,
+      "spheres": [
+        {
+          "x": 0,
+          "y": 0,
+          "z": 1.5,
+          "radius": 0.7,
+          "absorption": 0.35,
+          "scattering": 1
+        }
+      ],
+      "sources": [
+        {
+          "x": -2,
+          "y": 0,
+          "radius": 0.8,
+          "power": 1
+        }
+      ],
+      "detectors": [
+        {
+          "x": 2,
+          "y": 0,
+          "radius": 0.8
+        }
+      ]
+    },
+    "study": {
+      "title": "Depth sensitivity",
+      "key": "sphereDepth",
+      "series": "0.8, 3, 12",
+      "spacing": "Linear"
+    },
+    "preview": "depth"
+  },
+  {
+    "group": "Asymmetry",
+    "hint": "Examine flux around a low-scattering inclusion.",
+    "model": {
+      "name": "Scattering pocket",
+      "sample": "Uniform",
+      "solver": "P1",
+      "compute": "cpu",
+      "workers": 6,
+      "view": "volume",
+      "width": 6,
+      "depth": 4,
+      "step": 0.5,
+      "meshType": "Tetrahedral",
+      "refine": "Both",
+      "adapt": "Manual",
+      "monitor": 0,
+      "targetError": 1,
+      "maxPasses": 5,
+      "contactStep": 0.35,
+      "contactDistance": 0.3,
+      "displayStep": 0.25,
+      "baseAbsorption": 0.02,
+      "baseScattering": 1,
+      "layerAbsorption": 0.04,
+      "layerScattering": 1.5,
+      "index": 1.4,
+      "anisotropy": 0.8,
+      "thickness": 1,
+      "wavelength": 850,
+      "reflectance": 0,
+      "spheres": [
+        {
+          "x": -0.5,
+          "y": 0.65,
+          "z": 1.3,
+          "radius": 1,
+          "absorption": 0.02,
+          "scattering": 0.25
+        }
+      ],
+      "sources": [
+        {
+          "x": -1.7,
+          "y": 0,
+          "radius": 0.8,
+          "power": 1
+        }
+      ],
+      "detectors": [
+        {
+          "x": 1.7,
+          "y": 0,
+          "radius": 0.8
+        }
+      ]
+    },
+    "preview": "geometry"
+  },
+  {
+    "group": "Arrays",
+    "hint": "Compare four equal apertures around a central source.",
+    "model": {
+      "name": "Four directions",
+      "sample": "Uniform",
+      "solver": "P1",
+      "compute": "cpu",
+      "workers": 6,
+      "view": "volume",
+      "width": 6,
+      "depth": 4,
+      "step": 0.5,
+      "meshType": "Tetrahedral",
+      "refine": "Both",
+      "adapt": "Manual",
+      "monitor": 0,
+      "targetError": 1,
+      "maxPasses": 5,
+      "contactStep": 0.35,
+      "contactDistance": 0.3,
+      "displayStep": 0.25,
+      "baseAbsorption": 0.02,
+      "baseScattering": 1,
+      "layerAbsorption": 0.04,
+      "layerScattering": 1.5,
+      "index": 1.4,
+      "anisotropy": 0.8,
+      "thickness": 1,
+      "wavelength": 850,
+      "reflectance": 0,
+      "detectors": [
+        {
+          "x": 2,
+          "y": 0,
+          "radius": 0.55
+        },
+        {
+          "x": 0,
+          "y": 2,
+          "radius": 0.55
+        },
+        {
+          "x": -2,
+          "y": 0,
+          "radius": 0.55
+        },
+        {
+          "x": 0,
+          "y": -2,
+          "radius": 0.55
+        }
+      ],
+      "sources": [
+        {
+          "x": 0,
+          "y": 0,
+          "radius": 0.8,
+          "power": 1
+        }
+      ],
+      "spheres": []
+    },
+    "study": {
+      "title": "Detector balance",
+      "key": "power",
+      "series": "0.2, 2, 10",
+      "spacing": "Linear"
+    },
+    "preview": "surface"
+  },
+  {
+    "group": "Arrays",
+    "hint": "See both sources contribute to a single detector response.",
+    "model": {
+      "name": "Twin illumination",
+      "sample": "Uniform",
+      "solver": "P1",
+      "compute": "cpu",
+      "workers": 6,
+      "view": "volume",
+      "width": 6,
+      "depth": 4,
+      "step": 0.5,
+      "meshType": "Tetrahedral",
+      "refine": "Both",
+      "adapt": "Manual",
+      "monitor": 0,
+      "targetError": 1,
+      "maxPasses": 5,
+      "contactStep": 0.35,
+      "contactDistance": 0.3,
+      "displayStep": 0.25,
+      "baseAbsorption": 0.02,
+      "baseScattering": 1,
+      "layerAbsorption": 0.04,
+      "layerScattering": 1.5,
+      "index": 1.4,
+      "anisotropy": 0.8,
+      "thickness": 1,
+      "wavelength": 850,
+      "reflectance": 0,
+      "sources": [
+        {
+          "x": 0,
+          "y": -1.8,
+          "power": 0.5,
+          "radius": 0.6
+        },
+        {
+          "x": 0,
+          "y": 1.8,
+          "power": 0.5,
+          "radius": 0.6
+        }
+      ],
+      "detectors": [
+        {
+          "x": 0,
+          "y": 0,
+          "radius": 0.8
+        }
+      ],
+      "spheres": []
+    },
+    "preview": "surface"
+  },
+  {
+    "group": "Skin",
+    "hint": "Sample skin at three distances along one row.",
+    "model": {
+      "name": "Skin probe array",
+      "sample": "Skin",
+      "solver": "P1",
+      "compute": "cpu",
+      "workers": 6,
+      "view": "volume",
+      "width": 6,
+      "depth": 4,
+      "step": 0.5,
+      "meshType": "Tetrahedral",
+      "refine": "Both",
+      "adapt": "Manual",
+      "monitor": 0,
+      "targetError": 1,
+      "maxPasses": 5,
+      "contactStep": 0.35,
+      "contactDistance": 0.3,
+      "displayStep": 0.25,
+      "baseAbsorption": 0.02,
+      "baseScattering": 1,
+      "layerAbsorption": 0.04,
+      "layerScattering": 1.5,
+      "index": 1.4,
+      "anisotropy": 0.8,
+      "thickness": 1,
+      "wavelength": 850,
+      "reflectance": 0,
+      "detectors": [
+        {
+          "x": -0.7,
+          "y": 0,
+          "radius": 0.45
+        },
+        {
+          "x": 0.6,
+          "y": 0,
+          "radius": 0.45
+        },
+        {
+          "x": 1.9,
+          "y": 0,
+          "radius": 0.45
+        }
+      ],
+      "sources": [
+        {
+          "x": -2,
+          "y": 0,
+          "radius": 0.5,
+          "power": 1
+        }
+      ],
+      "spheres": []
+    },
+    "preview": "top"
+  },
+  {
+    "group": "Sensitivity",
+    "hint": "Inspect sensitivity across a 0.75 mm absorbing layer.",
+    "model": {
+      "name": "Absorbing cap",
+      "sample": "Layered",
+      "solver": "P1",
+      "compute": "cpu",
+      "workers": 6,
+      "view": "volume",
+      "width": 6,
+      "depth": 4,
+      "step": 0.5,
+      "meshType": "Tetrahedral",
+      "refine": "Both",
+      "adapt": "Manual",
+      "monitor": 0,
+      "targetError": 1,
+      "maxPasses": 5,
+      "contactStep": 0.35,
+      "contactDistance": 0.3,
+      "displayStep": 0.25,
+      "baseAbsorption": 0.02,
+      "baseScattering": 1,
+      "layerAbsorption": 0.18,
+      "layerScattering": 1.5,
+      "index": 1.4,
+      "anisotropy": 0.8,
+      "thickness": 0.75,
+      "wavelength": 850,
+      "reflectance": 0,
+      "sources": [
+        {
+          "x": -1.8,
+          "y": 0,
+          "radius": 0.8,
+          "power": 1
+        }
+      ],
+      "detectors": [
+        {
+          "x": 1.8,
+          "y": 0,
+          "radius": 0.8
+        }
+      ],
+      "spheres": []
+    },
+    "preview": "section"
+  },
+  {
+    "group": "Arrays",
+    "hint": "Compare unequal apertures at equal center distances.",
+    "model": {
+      "name": "Aperture contrast",
+      "sample": "Uniform",
+      "solver": "P1",
+      "compute": "cpu",
+      "workers": 6,
+      "view": "volume",
+      "width": 6,
+      "depth": 4,
+      "step": 0.5,
+      "meshType": "Tetrahedral",
+      "refine": "Both",
+      "adapt": "Manual",
+      "monitor": 0,
+      "targetError": 1,
+      "maxPasses": 5,
+      "contactStep": 0.35,
+      "contactDistance": 0.3,
+      "displayStep": 0.25,
+      "baseAbsorption": 0.02,
+      "baseScattering": 1,
+      "layerAbsorption": 0.04,
+      "layerScattering": 1.5,
+      "index": 1.4,
+      "anisotropy": 0.8,
+      "thickness": 1,
+      "wavelength": 850,
+      "reflectance": 0,
+      "detectors": [
+        {
+          "x": -1.85,
+          "y": 0,
+          "radius": 0.4
+        },
+        {
+          "x": 1.85,
+          "y": 0,
+          "radius": 1
+        }
+      ],
+      "sources": [
+        {
+          "x": 0,
+          "y": 0,
+          "radius": 0.8,
+          "power": 1
+        }
+      ],
+      "spheres": []
+    },
+    "preview": "top"
+  },
+  {
+    "group": "Diffusion",
+    "hint": "Compare the contact sensor with 70% effective reflectance.",
+    "model": {
+      "name": "Reflective boundary",
+      "sample": "Uniform",
+      "solver": "P1",
+      "compute": "cpu",
+      "workers": 6,
+      "view": "volume",
+      "width": 6,
+      "depth": 4,
+      "step": 0.5,
+      "meshType": "Tetrahedral",
+      "refine": "Both",
+      "adapt": "Manual",
+      "monitor": 0,
+      "targetError": 1,
+      "maxPasses": 5,
+      "contactStep": 0.35,
+      "contactDistance": 0.3,
+      "displayStep": 0.25,
+      "baseAbsorption": 0.02,
+      "baseScattering": 1,
+      "layerAbsorption": 0.04,
+      "layerScattering": 1.5,
+      "index": 1.4,
+      "anisotropy": 0.8,
+      "thickness": 1,
+      "wavelength": 850,
+      "reflectance": 0.7,
+      "sources": [
+        {
+          "x": -1,
+          "y": 0,
+          "radius": 0.8,
+          "power": 1
+        }
+      ],
+      "detectors": [
+        {
+          "x": 1,
+          "y": 0,
+          "radius": 0.8
+        }
+      ],
+      "spheres": []
+    },
+    "preview": "solution"
+  },
+  {
+    "group": "Diffusion",
+    "hint": "Inspect a more strongly scattering surface layer.",
+    "model": {
+      "name": "Two-layer phantom",
+      "sample": "Layered",
+      "solver": "P1",
+      "compute": "cpu",
+      "workers": 6,
+      "view": "volume",
+      "width": 6,
+      "depth": 4,
+      "step": 0.5,
+      "meshType": "Tetrahedral",
+      "refine": "Both",
+      "adapt": "Manual",
+      "monitor": 0,
+      "targetError": 1,
+      "maxPasses": 5,
+      "contactStep": 0.35,
+      "contactDistance": 0.3,
+      "displayStep": 0.25,
+      "baseAbsorption": 0.02,
+      "baseScattering": 1,
+      "layerAbsorption": 0.04,
+      "layerScattering": 1.5,
+      "index": 1.4,
+      "anisotropy": 0.8,
+      "thickness": 1,
+      "wavelength": 850,
+      "reflectance": 0,
+      "sources": [
+        {
+          "x": 0,
+          "y": 0,
+          "radius": 0.8,
+          "power": 1
+        }
+      ],
+      "detectors": [
+        {
+          "x": 1.9,
+          "y": 0,
+          "radius": 0.8
+        }
+      ],
+      "spheres": []
+    },
+    "study": {
+      "title": "Optical properties",
+      "key": "baseAbsorption",
+      "series": "0.01, 0.1, 5",
+      "spacing": "Log",
+      "secondKey": "baseScattering",
+      "seriesB": "0.5, 2, 5",
+      "spacingB": "Linear"
+    },
+    "preview": "depth"
+  },
+  {
+    "group": "Skin",
+    "hint": "Explore the Shimojo three-layer sample.",
+    "model": {
+      "name": "Skin at 850 nm",
+      "sample": "Skin",
+      "solver": "P1",
+      "compute": "cpu",
+      "workers": 6,
+      "view": "volume",
+      "width": 6,
+      "depth": 4,
+      "step": 0.5,
+      "meshType": "Tetrahedral",
+      "refine": "Both",
+      "adapt": "Manual",
+      "monitor": 0,
+      "targetError": 1,
+      "maxPasses": 5,
+      "contactStep": 0.35,
+      "contactDistance": 0.3,
+      "displayStep": 0.25,
+      "baseAbsorption": 0.02,
+      "baseScattering": 1,
+      "layerAbsorption": 0.04,
+      "layerScattering": 1.5,
+      "index": 1.4,
+      "anisotropy": 0.8,
+      "thickness": 1,
+      "wavelength": 850,
+      "reflectance": 0,
+      "sources": [
+        {
+          "x": -1.6,
+          "y": 0,
+          "radius": 0.8,
+          "power": 1
+        }
+      ],
+      "detectors": [
+        {
+          "x": 1.6,
+          "y": 0,
+          "radius": 0.8
+        }
+      ],
+      "spheres": []
+    },
+    "preview": "geometry"
+  },
+  {
+    "group": "Diffusion",
+    "hint": "Compare a larger spot with a small aperture.",
+    "model": {
+      "name": "Wide illumination",
+      "sample": "Uniform",
+      "solver": "P1",
+      "compute": "cpu",
+      "workers": 6,
+      "view": "volume",
+      "width": 6,
+      "depth": 4,
+      "step": 0.5,
+      "meshType": "Tetrahedral",
+      "refine": "Both",
+      "adapt": "Manual",
+      "monitor": 0,
+      "targetError": 1,
+      "maxPasses": 5,
+      "contactStep": 0.35,
+      "contactDistance": 0.3,
+      "displayStep": 0.25,
+      "baseAbsorption": 0.02,
+      "baseScattering": 1,
+      "layerAbsorption": 0.04,
+      "layerScattering": 1.5,
+      "index": 1.4,
+      "anisotropy": 0.8,
+      "thickness": 1,
+      "wavelength": 850,
+      "reflectance": 0.5,
+      "sources": [
+        {
+          "x": -1,
+          "y": 0,
+          "radius": 1.45,
+          "power": 1
+        }
+      ],
+      "detectors": [
+        {
+          "x": 1.5,
+          "y": 0,
+          "radius": 0.5
+        }
+      ],
+      "spheres": []
+    },
+    "preview": "solution"
+  },
+  {
+    "group": "Higher moments",
+    "hint": "Solve simplified third-order transport across two layers.",
+    "model": {
+      "name": "Layered SP3",
+      "sample": "Layered",
+      "solver": "SP3",
+      "compute": "cpu",
+      "workers": 6,
+      "view": "volume",
+      "width": 6,
+      "depth": 4,
+      "step": 0.5,
+      "meshType": "Tetrahedral",
+      "refine": "Both",
+      "adapt": "Manual",
+      "monitor": 0,
+      "targetError": 1,
+      "maxPasses": 5,
+      "contactStep": 0.35,
+      "contactDistance": 0.3,
+      "displayStep": 0.25,
+      "baseAbsorption": 0.02,
+      "baseScattering": 1,
+      "layerAbsorption": 0.04,
+      "layerScattering": 1.5,
+      "index": 1.4,
+      "anisotropy": 0.8,
+      "thickness": 2,
+      "wavelength": 850,
+      "reflectance": 0,
+      "sources": [
+        {
+          "x": 1,
+          "y": 0,
+          "radius": 0.8,
+          "power": 1
+        }
+      ],
+      "detectors": [
+        {
+          "x": -1,
+          "y": 0,
+          "radius": 0.8
+        }
+      ],
+      "spheres": []
+    },
+    "preview": "section"
+  },
+  {
+    "group": "Higher moments",
+    "hint": "Solve coupled even-parity fields for a narrow spot.",
+    "model": {
+      "name": "Full P3",
+      "sample": "Uniform",
+      "solver": "P3",
+      "compute": "cpu",
+      "workers": 6,
+      "view": "volume",
+      "width": 6,
+      "depth": 4,
+      "step": 0.5,
+      "meshType": "Tetrahedral",
+      "refine": "Both",
+      "adapt": "Manual",
+      "monitor": 0,
+      "targetError": 1,
+      "maxPasses": 5,
+      "contactStep": 0.35,
+      "contactDistance": 0.3,
+      "displayStep": 0.25,
+      "baseAbsorption": 0.02,
+      "baseScattering": 1,
+      "layerAbsorption": 0.04,
+      "layerScattering": 1.5,
+      "index": 1.4,
+      "anisotropy": 0.8,
+      "thickness": 1,
+      "wavelength": 850,
+      "reflectance": 0,
+      "sources": [
+        {
+          "x": -0.5,
+          "y": 0,
+          "radius": 0.55,
+          "power": 1
+        }
+      ],
+      "detectors": [
+        {
+          "x": 1.4,
+          "y": 0,
+          "radius": 0.8
+        }
+      ],
+      "spheres": []
+    },
+    "preview": "solution"
+  },
+  {
+    "group": "Inclusions",
+    "hint": "Follow a narrow absorber parallel to the source–detector axis.",
+    "model": {
+      "name": "Along the probe",
+      "sample": "Uniform",
+      "solver": "P1",
+      "compute": "cpu",
+      "workers": 6,
+      "view": "volume",
+      "width": 6,
+      "depth": 4,
+      "step": 0.5,
+      "meshType": "Tetrahedral",
+      "refine": "Both",
+      "adapt": "Manual",
+      "monitor": 0,
+      "targetError": 1,
+      "maxPasses": 5,
+      "contactStep": 0.25,
+      "contactDistance": 0.3,
+      "displayStep": 0.25,
+      "baseAbsorption": 0.02,
+      "baseScattering": 1,
+      "layerAbsorption": 0.04,
+      "layerScattering": 1.5,
+      "index": 1.4,
+      "anisotropy": 0.8,
+      "thickness": 1,
+      "wavelength": 850,
+      "reflectance": 0,
+      "spheres": [
+        {
+          "x": 0,
+          "y": 0,
+          "z": 1,
+          "sizeX": 3,
+          "sizeY": 0.6,
+          "sizeZ": 0.6,
+          "absorption": 0.55,
+          "scattering": 1
+        }
+      ],
+      "sources": [
+        {
+          "x": -1.8,
+          "y": 0,
+          "radius": 0.8,
+          "power": 1
+        }
+      ],
+      "detectors": [
+        {
+          "x": 1.8,
+          "y": 0,
+          "radius": 0.8
+        }
+      ]
+    },
+    "preview": "top"
+  },
+  {
+    "group": "Inclusions",
+    "hint": "Rotate the same absorbing bar by 90° and compare detector power.",
+    "model": {
+      "name": "Across the probe",
+      "sample": "Uniform",
+      "solver": "P1",
+      "compute": "cpu",
+      "workers": 6,
+      "view": "volume",
+      "width": 6,
+      "depth": 4,
+      "step": 0.5,
+      "meshType": "Tetrahedral",
+      "refine": "Both",
+      "adapt": "Manual",
+      "monitor": 0,
+      "targetError": 1,
+      "maxPasses": 5,
+      "contactStep": 0.25,
+      "contactDistance": 0.3,
+      "displayStep": 0.25,
+      "baseAbsorption": 0.02,
+      "baseScattering": 1,
+      "layerAbsorption": 0.04,
+      "layerScattering": 1.5,
+      "index": 1.4,
+      "anisotropy": 0.8,
+      "thickness": 1,
+      "wavelength": 850,
+      "reflectance": 0,
+      "spheres": [
+        {
+          "x": 0,
+          "y": 0,
+          "z": 1,
+          "sizeX": 0.6,
+          "sizeY": 3,
+          "sizeZ": 0.6,
+          "absorption": 0.55,
+          "scattering": 1
+        }
+      ],
+      "sources": [
+        {
+          "x": -1.8,
+          "y": 0,
+          "radius": 0.8,
+          "power": 1
+        }
+      ],
+      "detectors": [
+        {
+          "x": 1.8,
+          "y": 0,
+          "radius": 0.8
+        }
+      ]
+    },
+    "preview": "geometry"
+  },
+  {
+    "group": "Inclusions",
+    "hint": "Compare a thin absorber beneath the near and far detector paths.",
+    "model": {
+      "name": "Shallow patch",
+      "sample": "Uniform",
+      "solver": "P1",
+      "compute": "cpu",
+      "workers": 6,
+      "view": "volume",
+      "width": 6,
+      "depth": 4,
+      "step": 0.5,
+      "meshType": "Tetrahedral",
+      "refine": "Both",
+      "adapt": "Manual",
+      "monitor": 0,
+      "targetError": 1,
+      "maxPasses": 5,
+      "contactStep": 0.22,
+      "contactDistance": 0.3,
+      "displayStep": 0.25,
+      "baseAbsorption": 0.02,
+      "baseScattering": 1,
+      "layerAbsorption": 0.04,
+      "layerScattering": 1.5,
+      "index": 1.4,
+      "anisotropy": 0.8,
+      "thickness": 1,
+      "wavelength": 850,
+      "reflectance": 0,
+      "detectors": [
+        {
+          "x": -0.35,
+          "y": 0,
+          "radius": 0.5
+        },
+        {
+          "x": 2,
+          "y": 0,
+          "radius": 0.5
+        }
+      ],
+      "spheres": [
+        {
+          "x": -0.15,
+          "y": 0,
+          "z": 0.65,
+          "sizeX": 1.8,
+          "sizeY": 2,
+          "sizeZ": 0.5,
+          "absorption": 0.45,
+          "scattering": 1
+        }
+      ],
+      "sources": [
+        {
+          "x": -2,
+          "y": 0,
+          "radius": 0.5,
+          "power": 1
+        }
+      ]
+    },
+    "study": {
+      "title": "Patch contrast",
+      "key": "sphereAbsorption",
+      "series": "0.02, 0.6, 12",
+      "spacing": "Log"
+    },
+    "preview": "depth"
+  },
+  {
+    "group": "Inclusions",
+    "hint": "Compare the same patch at 2.1 mm depth with Shallow patch.",
+    "model": {
+      "name": "Deep patch",
+      "sample": "Uniform",
+      "solver": "P1",
+      "compute": "cpu",
+      "workers": 6,
+      "view": "volume",
+      "width": 6,
+      "depth": 4,
+      "step": 0.5,
+      "meshType": "Tetrahedral",
+      "refine": "Both",
+      "adapt": "Manual",
+      "monitor": 0,
+      "targetError": 1,
+      "maxPasses": 5,
+      "contactStep": 0.22,
+      "contactDistance": 0.3,
+      "displayStep": 0.25,
+      "baseAbsorption": 0.02,
+      "baseScattering": 1,
+      "layerAbsorption": 0.04,
+      "layerScattering": 1.5,
+      "index": 1.4,
+      "anisotropy": 0.8,
+      "thickness": 1,
+      "wavelength": 850,
+      "reflectance": 0,
+      "detectors": [
+        {
+          "x": -0.35,
+          "y": 0,
+          "radius": 0.5
+        },
+        {
+          "x": 2,
+          "y": 0,
+          "radius": 0.5
+        }
+      ],
+      "spheres": [
+        {
+          "x": -0.15,
+          "y": 0,
+          "z": 2.1,
+          "sizeX": 1.8,
+          "sizeY": 2,
+          "sizeZ": 0.5,
+          "absorption": 0.45,
+          "scattering": 1
+        }
+      ],
+      "sources": [
+        {
+          "x": -2,
+          "y": 0,
+          "radius": 0.5,
+          "power": 1
+        }
+      ]
+    },
+    "preview": "geometry"
+  },
+  {
+    "group": "Inclusions",
+    "hint": "Inspect the gap between two absorbing blocks in an XY section at 1 mm.",
+    "model": {
+      "name": "Split barrier",
+      "sample": "Uniform",
+      "solver": "P1",
+      "compute": "cpu",
+      "workers": 6,
+      "view": "volume",
+      "width": 6,
+      "depth": 4,
+      "step": 0.5,
+      "meshType": "Tetrahedral",
+      "refine": "Both",
+      "adapt": "Manual",
+      "monitor": 0,
+      "targetError": 1,
+      "maxPasses": 5,
+      "contactStep": 0.35,
+      "contactDistance": 0.3,
+      "displayStep": 0.25,
+      "baseAbsorption": 0.02,
+      "baseScattering": 1,
+      "layerAbsorption": 0.04,
+      "layerScattering": 1.5,
+      "index": 1.4,
+      "anisotropy": 0.8,
+      "thickness": 1,
+      "wavelength": 850,
+      "reflectance": 0,
+      "spheres": [
+        {
+          "x": 0,
+          "y": -1.35,
+          "z": 1,
+          "sizeX": 0.7,
+          "sizeY": 1.9,
+          "sizeZ": 1.6,
+          "absorption": 0.65,
+          "scattering": 1
+        },
+        {
+          "x": 0,
+          "y": 1.35,
+          "z": 1,
+          "sizeX": 0.7,
+          "sizeY": 1.9,
+          "sizeZ": 1.6,
+          "absorption": 0.65,
+          "scattering": 1
+        }
+      ],
+      "sources": [
+        {
+          "x": -1.8,
+          "y": 0,
+          "radius": 0.8,
+          "power": 1
+        }
+      ],
+      "detectors": [
+        {
+          "x": 1.8,
+          "y": 0,
+          "radius": 0.8
+        }
+      ]
+    },
+    "preview": "top"
+  },
+  {
+    "group": "Inclusions",
+    "hint": "Switch detectors to compare an absorbing sphere with a scattering block.",
+    "model": {
+      "name": "Two contrasts",
+      "sample": "Uniform",
+      "solver": "P1",
+      "compute": "cpu",
+      "workers": 6,
+      "view": "volume",
+      "width": 6,
+      "depth": 4,
+      "step": 0.5,
+      "meshType": "Tetrahedral",
+      "refine": "Both",
+      "adapt": "Manual",
+      "monitor": 0,
+      "targetError": 1,
+      "maxPasses": 5,
+      "contactStep": 0.22,
+      "contactDistance": 0.3,
+      "displayStep": 0.25,
+      "baseAbsorption": 0.02,
+      "baseScattering": 1,
+      "layerAbsorption": 0.04,
+      "layerScattering": 1.5,
+      "index": 1.4,
+      "anisotropy": 0.8,
+      "thickness": 1,
+      "wavelength": 850,
+      "reflectance": 0,
+      "detectors": [
+        {
+          "x": -2,
+          "y": 0,
+          "radius": 0.55
+        },
+        {
+          "x": 2,
+          "y": 0,
+          "radius": 0.55
+        }
+      ],
+      "spheres": [
+        {
+          "x": -1,
+          "y": 0,
+          "z": 1,
+          "radius": 0.7,
+          "absorption": 0.5,
+          "scattering": 1
+        },
+        {
+          "x": 1,
+          "y": 0,
+          "z": 1,
+          "sizeX": 1.1,
+          "sizeY": 1.1,
+          "sizeZ": 1.1,
+          "absorption": 0.02,
+          "scattering": 3.5
+        }
+      ],
+      "sources": [
+        {
+          "x": 0,
+          "y": 0,
+          "radius": 0.55,
+          "power": 1
+        }
+      ]
+    },
+    "preview": "geometry"
+  },
+  {
+    "group": "Inclusions",
+    "hint": "Inspect a low-scattering block below a more strongly scattering surface layer.",
+    "model": {
+      "name": "Layered target",
+      "sample": "Layered",
+      "solver": "P1",
+      "compute": "cpu",
+      "workers": 6,
+      "view": "volume",
+      "width": 6,
+      "depth": 4,
+      "step": 0.5,
+      "meshType": "Tetrahedral",
+      "refine": "Both",
+      "adapt": "Manual",
+      "monitor": 0,
+      "targetError": 1,
+      "maxPasses": 5,
+      "contactStep": 0.35,
+      "contactDistance": 0.3,
+      "displayStep": 0.25,
+      "baseAbsorption": 0.02,
+      "baseScattering": 1,
+      "layerAbsorption": 0.04,
+      "layerScattering": 1.5,
+      "index": 1.4,
+      "anisotropy": 0.8,
+      "thickness": 0.8,
+      "wavelength": 850,
+      "reflectance": 0,
+      "spheres": [
+        {
+          "x": 0.45,
+          "y": 0.3,
+          "z": 1.75,
+          "sizeX": 2,
+          "sizeY": 1.6,
+          "sizeZ": 1.2,
+          "absorption": 0.02,
+          "scattering": 0.35
+        }
+      ],
+      "sources": [
+        {
+          "x": -1.7,
+          "y": 0,
+          "radius": 0.8,
+          "power": 1
+        }
+      ],
+      "detectors": [
+        {
+          "x": 1.7,
+          "y": 0,
+          "radius": 0.8
+        }
+      ]
+    },
+    "preview": "depth"
+  },
+  {
+    "group": "Arrays",
+    "hint": "Run Matrix to compare four source–detector paths around an offset block.",
+    "model": {
+      "name": "Four-path probe",
+      "sample": "Uniform",
+      "solver": "P1",
+      "compute": "cpu",
+      "workers": 6,
+      "view": "volume",
+      "width": 6,
+      "depth": 4,
+      "step": 0.5,
+      "meshType": "Tetrahedral",
+      "refine": "Both",
+      "adapt": "Manual",
+      "monitor": 0,
+      "targetError": 1,
+      "maxPasses": 5,
+      "contactStep": 0.35,
+      "contactDistance": 0.3,
+      "displayStep": 0.25,
+      "baseAbsorption": 0.02,
+      "baseScattering": 1,
+      "layerAbsorption": 0.04,
+      "layerScattering": 1.5,
+      "index": 1.4,
+      "anisotropy": 0.8,
+      "thickness": 1,
+      "wavelength": 850,
+      "reflectance": 0,
+      "sources": [
+        {
+          "x": -1.6,
+          "y": -1,
+          "radius": 0.55,
+          "power": 0.5
+        },
+        {
+          "x": -1.6,
+          "y": 1,
+          "radius": 0.55,
+          "power": 0.5
+        }
+      ],
+      "detectors": [
+        {
+          "x": 1.6,
+          "y": -1,
+          "radius": 0.55
+        },
+        {
+          "x": 1.6,
+          "y": 1,
+          "radius": 0.55
+        }
+      ],
+      "spheres": [
+        {
+          "x": 0.3,
+          "y": 1,
+          "z": 0.8,
+          "sizeX": 1.7,
+          "sizeY": 1.25,
+          "sizeZ": 1,
+          "absorption": 0.5,
+          "scattering": 1
+        }
+      ]
+    },
+    "preview": "solution"
+  },
+  {
+    "group": "Fibers",
+    "hint": "Launch and collect through one core. Check the near-source P1 approximation carefully.",
+    "model": {
+      "name": "Single-fiber reflectance",
+      "sample": "Uniform",
+      "solver": "P1",
+      "compute": "cpu",
+      "workers": 6,
+      "view": "volume",
+      "width": 6,
+      "depth": 4,
+      "step": 0.5,
+      "meshType": "Tetrahedral",
+      "refine": "Both",
+      "adapt": "Manual",
+      "monitor": 0,
+      "targetError": 1,
+      "maxPasses": 5,
+      "contactStep": 0.2,
+      "contactDistance": 0.3,
+      "displayStep": 0.25,
+      "baseAbsorption": 0.02,
+      "baseScattering": 4,
+      "layerAbsorption": 0.04,
+      "layerScattering": 1.5,
+      "index": 1.4,
+      "anisotropy": 0.8,
+      "thickness": 1,
+      "wavelength": 850,
+      "reflectance": 0,
+      "sources": [
+        {
+          "x": 0,
+          "y": 0,
+          "radius": 0.8,
+          "power": 1,
+          "efficiency": 0.8,
+          "na": 0.5,
+          "couplingIndex": 1.4
+        }
+      ],
+      "detectors": [
+        {
+          "x": 0,
+          "y": 0,
+          "radius": 0.8,
+          "na": 0.5,
+          "couplingIndex": 1.4
+        }
+      ],
+      "spheres": []
+    },
+    "preview": "geometry"
+  },
+  {
+    "group": "Fibers",
+    "hint": "Six launch fibers surround one receiver. Compare the six paths in Matrix.",
+    "model": {
+      "name": "Six around one",
+      "sample": "Uniform",
+      "solver": "P1",
+      "compute": "cpu",
+      "workers": 6,
+      "view": "volume",
+      "width": 6,
+      "depth": 4,
+      "step": 0.5,
+      "meshType": "Tetrahedral",
+      "refine": "Both",
+      "adapt": "Manual",
+      "monitor": 0,
+      "targetError": 1,
+      "maxPasses": 5,
+      "contactStep": 0.25,
+      "contactDistance": 0.3,
+      "displayStep": 0.25,
+      "baseAbsorption": 0.02,
+      "baseScattering": 1,
+      "layerAbsorption": 0.04,
+      "layerScattering": 1.5,
+      "index": 1.4,
+      "anisotropy": 0.8,
+      "thickness": 1,
+      "wavelength": 850,
+      "reflectance": 0,
+      "sources": [
+        {
+          "x": 1.65,
+          "y": 0,
+          "radius": 0.45,
+          "power": 0.2,
+          "efficiency": 0.8,
+          "na": 0.22,
+          "couplingIndex": 1.4
+        },
+        {
+          "x": 0.8250000000000002,
+          "y": 1.4289419162443235,
+          "radius": 0.45,
+          "power": 0.2,
+          "efficiency": 0.8,
+          "na": 0.22,
+          "couplingIndex": 1.4
+        },
+        {
+          "x": -0.8249999999999996,
+          "y": 1.4289419162443238,
+          "radius": 0.45,
+          "power": 0.2,
+          "efficiency": 0.8,
+          "na": 0.22,
+          "couplingIndex": 1.4
+        },
+        {
+          "x": -1.65,
+          "y": 2.0206672185931328e-16,
+          "radius": 0.45,
+          "power": 0.2,
+          "efficiency": 0.8,
+          "na": 0.22,
+          "couplingIndex": 1.4
+        },
+        {
+          "x": -0.8250000000000007,
+          "y": -1.4289419162443233,
+          "radius": 0.45,
+          "power": 0.2,
+          "efficiency": 0.8,
+          "na": 0.22,
+          "couplingIndex": 1.4
+        },
+        {
+          "x": 0.8250000000000002,
+          "y": -1.4289419162443235,
+          "radius": 0.45,
+          "power": 0.2,
+          "efficiency": 0.8,
+          "na": 0.22,
+          "couplingIndex": 1.4
+        }
+      ],
+      "detectors": [
+        {
+          "x": 0,
+          "y": 0,
+          "radius": 0.5,
+          "na": 0.39,
+          "couplingIndex": 1.4
+        }
+      ],
+      "spheres": []
+    },
+    "study": {
+      "title": "Source coupling",
+      "key": "efficiency",
+      "series": "10, 100, 10",
+      "spacing": "Linear"
+    },
+    "preview": "surface"
+  },
+  {
+    "group": "Fibers",
+    "hint": "Two receivers share an aperture. Double NA to collect four times the Lambertian power.",
+    "model": {
+      "name": "Collection NA",
+      "sample": "Uniform",
+      "solver": "P1",
+      "compute": "cpu",
+      "workers": 6,
+      "view": "volume",
+      "width": 6,
+      "depth": 4,
+      "step": 0.5,
+      "meshType": "Tetrahedral",
+      "refine": "Both",
+      "adapt": "Manual",
+      "monitor": 0,
+      "targetError": 1,
+      "maxPasses": 5,
+      "contactStep": 0.35,
+      "contactDistance": 0.3,
+      "displayStep": 0.25,
+      "baseAbsorption": 0.02,
+      "baseScattering": 1,
+      "layerAbsorption": 0.04,
+      "layerScattering": 1.5,
+      "index": 1.4,
+      "anisotropy": 0.8,
+      "thickness": 1,
+      "wavelength": 850,
+      "reflectance": 0,
+      "detectors": [
+        {
+          "x": 1,
+          "y": 0,
+          "radius": 0.65,
+          "na": 0.22,
+          "couplingIndex": 1.4
+        },
+        {
+          "x": 1,
+          "y": 0,
+          "radius": 0.65,
+          "na": 0.44,
+          "couplingIndex": 1.4
+        }
+      ],
+      "sources": [
+        {
+          "x": -1,
+          "y": 0,
+          "radius": 0.8,
+          "power": 1
+        }
+      ],
+      "spheres": []
+    },
+    "study": {
+      "title": "Collection cone",
+      "key": "detectorNA",
+      "series": "0.1, 0.9, 11",
+      "spacing": "Linear"
+    },
+    "preview": "section"
+  },
+  {
+    "group": "Fibers",
+    "hint": "Rotate S1 toward either receiver in P3. Compare D1 and D2 before and after reversing the azimuth.",
+    "model": {
+      "name": "Tilted Gaussian",
+      "sample": "Uniform",
+      "solver": "P3",
+      "compute": "cpu",
+      "workers": 6,
+      "view": "volume",
+      "width": 6,
+      "depth": 4,
+      "step": 0.65,
+      "meshType": "Tetrahedral",
+      "refine": "Both",
+      "adapt": "Manual",
+      "monitor": 0,
+      "targetError": 1,
+      "maxPasses": 5,
+      "contactStep": 0.45,
+      "contactDistance": 0.3,
+      "displayStep": 0.25,
+      "baseAbsorption": 0.02,
+      "baseScattering": 2,
+      "layerAbsorption": 0.04,
+      "layerScattering": 1.5,
+      "index": 1.4,
+      "anisotropy": 0.8,
+      "thickness": 1,
+      "wavelength": 850,
+      "reflectance": 0,
+      "sources": [
+        {
+          "x": 0,
+          "y": 0,
+          "radius": 0.65,
+          "power": 1,
+          "efficiency": 0.9,
+          "na": 0.5,
+          "couplingIndex": 1.4,
+          "coreIndex": 1.46,
+          "tilt": 25,
+          "azimuth": 0,
+          "beam": 1,
+          "sigma": 8
+        }
+      ],
+      "detectors": [
+        {
+          "x": -1.6,
+          "y": 0,
+          "radius": 0.65,
+          "na": 0.55,
+          "couplingIndex": 1.4,
+          "coreIndex": 1.46
+        },
+        {
+          "x": 1.6,
+          "y": 0,
+          "radius": 0.65,
+          "na": 0.55,
+          "couplingIndex": 1.4,
+          "coreIndex": 1.46
+        }
+      ],
+      "spheres": []
+    },
+    "preview": "surface"
+  },
+  {
+    "group": "Fibers",
+    "hint": "Sweep S1 numerical aperture in SP3 with fixed coupled power.",
+    "model": {
+      "name": "Launch cone",
+      "sample": "Uniform",
+      "solver": "SP3",
+      "compute": "cpu",
+      "workers": 6,
+      "view": "volume",
+      "width": 6,
+      "depth": 4,
+      "step": 0.5,
+      "meshType": "Tetrahedral",
+      "refine": "Both",
+      "adapt": "Manual",
+      "monitor": 0,
+      "targetError": 1,
+      "maxPasses": 5,
+      "contactStep": 0.35,
+      "contactDistance": 0.3,
+      "displayStep": 0.25,
+      "baseAbsorption": 0.02,
+      "baseScattering": 1,
+      "layerAbsorption": 0.04,
+      "layerScattering": 1.5,
+      "index": 1.4,
+      "anisotropy": 0.8,
+      "thickness": 1,
+      "wavelength": 850,
+      "reflectance": 0,
+      "sources": [
+        {
+          "x": -1,
+          "y": 0,
+          "radius": 0.75,
+          "power": 1,
+          "efficiency": 0.9,
+          "na": 0.5,
+          "couplingIndex": 1.4
+        }
+      ],
+      "detectors": [
+        {
+          "x": 1,
+          "y": 0,
+          "radius": 0.65,
+          "na": 0.39,
+          "couplingIndex": 1.4
+        }
+      ],
+      "spheres": []
+    },
+    "study": {
+      "title": "Launch acceptance",
+      "key": "sourceNA",
+      "series": "0.15, 0.75, 7",
+      "spacing": "Linear"
+    },
+    "preview": "solution"
+  }
+]
