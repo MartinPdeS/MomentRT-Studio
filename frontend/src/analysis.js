@@ -15,11 +15,8 @@ function resultWarnings(report = "") {
   });
 }
 function statusLine() {
-  const { model, plots, result } = current;
+  const { model, result } = current;
   $("simulationStatus").classList.toggle("busy", !!current.busy);
-  const stats = plots.stats;
-  $("nodeCount").textContent = (stats?.nodes.toLocaleString("en-US") ?? "—") + " nodes";
-  $("cellCount").textContent = (stats?.elements.toLocaleString("en-US") ?? "—") + " tetrahedra";
   $("modelName").textContent = model.solver + " · " + model.sample;
   updateActivity();
   $("previous").hidden = !current.previous || !!result?.grid;
@@ -644,8 +641,7 @@ function geometryPanel(menu, tab) {
   const split =
     tab.compareMode === "Split" &&
     tab.comparison?.result?.grid &&
-    tab.view !== "flux" &&
-    (tab.view !== "solve" || tab.model.view === "volume");
+    tab.view !== "flux";
   const allChecks = [];
   for (const project of split ? [tab, tab.comparison] : [tab]) {
     const state = overlayState(project),
@@ -667,7 +663,6 @@ function geometryPanel(menu, tab) {
       );
     }
     if (
-      (tab.view !== "solve" || tab.model.view === "volume") &&
       project.plots.mesh?.data.some((t) => t.name?.toLowerCase().includes("edge"))
     )
       entries.push({ id: "mesh", name: "Mesh overlay", color: "#65abdf", detail: "Edges" });
@@ -1058,8 +1053,9 @@ function groupSettings(fields, group) {
   const sections = {
     Sample: [
       ["Domain", "name sample width depth"],
-      ["Optical properties", "baseAbsorption baseScattering index anisotropy"],
-      ["Surface layer", "thickness layerAbsorption layerScattering"],
+      [current.model.sample === "Layered" ? "Background" : "Optical properties", "basePreset baseAbsorption baseScattering baseActions"],
+      ["Surface layer", "thickness layerPreset layerAbsorption layerScattering layerActions"],
+      ["Index and anisotropy", "index anisotropy"],
     ],
     Mesh: [
       ["Element size", "step refine contactStep contactDistance"],

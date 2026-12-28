@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Use the shared editor footer and move node and tetrahedron counts to Mesh statistics.
+- Explore fluence slices with axis playback and one or three planes. Adjust color limits on the bottom histogram.
+- Share projection controls, plot settings and navigation with OptiFEM Studio.
+
 - Show the active editor settings directly in the inspector. Search model commands from the top bar or with Ctrl/⌘ K.
 
 - Keep inspector visibility independent of window width and place its toggle at the lower edge.

@@ -64,7 +64,7 @@ try:
                     toolbar.top >= stage.top && toolbar.top <= stage.top + 12 &&
                     toolbar.left <= stage.left + 12 && toolbar.right < rect("cube").left &&
                     rect("infoView").bottom <= footer.bottom &&
-                    rect("nodeCount").right <= rect("cellCount").left;
+                    document.querySelector("#statusbar").classList.contains("studio-footer") && !document.querySelector("#statusbar #meshCounts");
             }""", timeout=5000)
         edge.dblclick()
         assert page.locator("#inspector").bounding_box()["width"] == initial
@@ -135,6 +135,10 @@ try:
         assert page.evaluate("current.model.spheres[1].sizeZ") == 1.21
         assert page.evaluate("current.model.spheres[1].z") == 1.055
         page.click("#undo")
+        for mode in ("Grid", "Axes & contacts", "Off"):
+            page.get_by_label("Snap to", exact=True).select_option(mode)
+            assert page.evaluate("current.snap") == mode
+            assert page.locator(".snap-choice").get_attribute("data-active") == str(mode != "Off").lower()
         page.locator("[data-tool=scale]").click()
         handle = page.evaluate("""() => {
             const {px,py,dx,dy} = scene.objects.find(o=>o.handle==='sizeX');
@@ -194,7 +198,10 @@ try:
         assert page.evaluate("meshDisplay.floor.every(line => line.visible)")
         grid.click()
         assert page.evaluate("meshDisplay.floor.every(line => !line.visible)")
-        assert "tetrahedra" in page.inner_text("#cellCount")
+        assert "Tetrahedra" in page.inner_text("#meshSummary")
+        assert "Nodes" in page.inner_text("#meshSummary")
+        assert "tetrahedra" not in page.inner_text("#statusbar").lower()
+        assert "nodes" not in page.inner_text("#statusbar").lower()
         choices = page.get_by_role("group", name="Mesh view", exact=True)
         camera = page.locator(".studio-mesh-row .viewport-tools").bounding_box()
         assert camera["y"] == choices.bounding_box()["y"]
@@ -258,12 +265,53 @@ try:
         page.locator("#run").click()
         page.wait_for_selector("#state:text-is('Solved')", timeout=95000)
         field_views = page.get_by_role("group", name="Field view", exact=True)
-        for label in ("Single isosurface", "Volume"):
+        settings = page.get_by_role("button", name="Plot settings", exact=True)
+        assert field_views.locator("button svg").count() == 4
+        settings.click()
+        page.select_option("#palette", "Viridis")
+        page.select_option("#colorScale", "linear")
+        page.get_by_label("Close plot settings", exact=True).click()
+        legend = page.locator("#legend .live-scale")
+        assert legend.locator("rect").count() == 60
+        assert legend.bounding_box()["y"] >= page.locator("#views").bounding_box()["y"] + page.locator("#views").bounding_box()["height"] - 1
+        legend.get_by_label("Upper color limit").fill("800")
+        assert page.evaluate("scene.range[1] < scene.max")
+        ticks = legend.inner_text()
+        camera = page.evaluate("[scene.az, scene.el, scene.zoom]")
+        page.evaluate("window.originalField = scene.field")
+        frames = set()
+        for label in ("Single isosurface", "Isosurfaces", "Slices", "Volume"):
             control = field_views.get_by_role("button", name=label, exact=True)
             control.click()
             assert control.get_attribute("aria-pressed") == "true"
+            settings.click()
             assert page.is_visible("#isoBox") == (label == "Single isosurface")
-        page.locator("#sceneButton").click()
+            assert page.is_visible("#sliceBox") == (label == "Slices")
+            if label == "Slices":
+                page.get_by_label("Three planes").uncheck()
+            assert page.is_visible("#camera") and page.is_visible("#colorTools") and page.is_hidden("#plot")
+            assert legend.is_visible() and legend.inner_text() == ticks
+            assert page.input_value("#palette") == "Viridis" and page.input_value("#colorScale") == "linear"
+            assert page.evaluate("[scene.az, scene.el, scene.zoom]") == camera
+            assert page.evaluate("scene.field === window.originalField && scene.gl.getError() === 0")
+            page.keyboard.press("Escape")
+            if label == "Slices":
+                player = page.locator("#slicePlayback")
+                player.get_by_role("button", name="X", exact=True).click()
+                player.get_by_label("Plane position").fill("0")
+                player.get_by_role("button", name="Play", exact=True).click()
+                page.wait_for_function("scene.slicePlanes[0] > 0")
+                player.get_by_role("button", name="Pause", exact=True).click()
+            else:
+                assert page.locator("#slicePlayback").is_hidden()
+            frames.add(page.locator("#volume").screenshot())
+        assert len(frames) == 4
+        page.evaluate("delete window.originalField")
+        legend.locator(".scale-range").dblclick()
+        assert page.evaluate("scene.range") is None
+        settings.click()
+        page.select_option("#palette", "Marine")
+        page.select_option("#colorScale", "asinh")
         assert page.get_by_role("checkbox", name="Inclusion 1").is_checked()
         assert page.get_by_role("checkbox", name="Inclusion 2").is_checked()
         page.keyboard.press("Escape")
@@ -289,7 +337,9 @@ try:
         page.click("#run")
         page.wait_for_selector("#state:text-is('Solved')", timeout=95000)
         for control, title in [("layerEffect", "Layer effect"), ("contrast", "Inclusion effect"), ("layerEffect", "Layer effect")]:
+            settings.click()
             page.click("#" + control)
+            page.keyboard.press("Escape")
             page.wait_for_selector(f'#contrastSummary h5:has-text("{title}")', timeout=95000)
             assert "Change" in page.inner_text(".coupling")
         page.locator("#contrastSummary button").first.click()

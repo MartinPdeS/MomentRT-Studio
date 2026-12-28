@@ -452,10 +452,12 @@ Inspecting results
 
 Choose **Fluence** under **Results** and use the selector above the scene
 to switch between **Volume**, **Single isosurface**, **Isosurfaces** and
-**Slices** without another solve. Slices show the three central display
-grid planes. Volume and single isosurface are also available for the
-adjoint and absorption sensitivity. Set the single threshold beside the
-selector in the legend units, or leave it blank for the scale midpoint.
+**Slices** without another solve. The four WebGL views share the camera,
+color limits, palette and geometry overlays. **Isosurfaces** shows eight
+translucent levels equally spaced on the selected color scale. **Slices**
+shows the three central display grid planes. Volume and single isosurface
+are also available for the
+adjoint and absorption sensitivity. Set the single threshold in **Plot settings** in the legend units, or leave it blank for the scale midpoint.
 
 The default volume uses WebGL 2 with floating-point linear texture
 filtering. **Display step** sets the maximum spacing of a separate grid
@@ -537,7 +539,7 @@ Seeing the effect of inclusions
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 In **Off-center absorber**, run the simulation and enable **Inclusion
-effect** next to **Volume** in the Results toolbar. This requests a
+effect** in **Plot settings**. This requests a
 reference solve. The inspector compares the field at each inclusion
 center with and without all inclusions. Center values use trilinear
 interpolation on the display grid. Change is the signed difference
@@ -564,7 +566,7 @@ the 3D volume views. Turning it off restores the original field.
 Seeing the effect of layers
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Run **Layered target**, then select **Layer effect** beside **Volume**.
+Run **Layered target**, then select **Layer effect** in **Plot settings**.
 The field shows the original solution minus a reference that replaces
 all layers with the background material. For **Skin at 850 nm**, the
 reference uses hypodermis throughout the sample. In both cases the
@@ -597,12 +599,14 @@ array** replaces the selected aperture with a centered circular or
 rectangular array. Inspect positions and overlaps before solving.
 
 Click **X**, **Y** or **Z** in the floating toolbar to align the camera. In a
-volume result, drag the upper or lower half of the vertical color scale to
-narrow the range. Double-click to reset. Signed differences use a symmetric
+volume result, drag the handles on the bottom histogram or click either
+limit to enter a value. Double-click the color ramp to reset. In **Slices**,
+choose X, Y or Z and play or step through the sampled planes. The position
+is in millimetres. Clear **Three planes** to isolate the active slice.
+Signed differences use a symmetric
 scale with zero centered. The palette menu uses five color stops per ramp.
 **Single isosurface** shows the first crossing of a threshold along each viewing
-ray, in the legend units. Use **Scale** and **Palette** in the upper-right
-plot toolbar to adjust the colors. The mesh overlay uses the preview edges.
+ray, in the legend units. Open **Plot settings** at the right of the toolbar and use **Scale** and **Palette** to adjust the colors. The mesh overlay uses the preview edges.
 
 In **Flux**, **Streamlines** estimates directions by inverse-distance
 weighting nearby sampled vectors and stepping along their normalized
@@ -610,9 +614,10 @@ direction. This display can blend directions at material interfaces and
 miss fine structure. The original flux arrows and CSV retain sampled
 element values.
 
-The status bar shows mesh counts and, after solving, the solve time,
+Open **Mesh** to see node and tetrahedron counts under **Mesh statistics**.
+After solving, open **Diagnostics** for the solve time,
 available linear residual, absolute energy imbalance relative to input
-and warning count. Select it for the report. Timing covers the simulation
+and warning count. Timing covers the simulation
 run only. The **Python** button opens a downloadable script that rebuilds
 the active physical setup and runs it using the MomentRT API. The script
 requires MomentRT in the target environment.
@@ -692,7 +697,7 @@ study inspector. The separation sweep uses S1 and D1.
 Geometry in Results
 ~~~~~~~~~~~~~~~~~~~
 
-Open **Scene** in the viewport toolbar to show or hide layers, inclusions,
+Open **Plot settings** in the viewport toolbar to show or hide layers, inclusions,
 sources, detectors and the mesh overlay. **All geometry** toggles the
 whole list. **Opacity** starts at 30% for each result and adjusts the
 visible geometry, including mesh edges. Labels stay readable as you

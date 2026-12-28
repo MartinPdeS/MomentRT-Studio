@@ -108,11 +108,11 @@ const groups = {
       "depth",
       "baseAbsorption",
       "baseScattering",
-      "index",
-      "anisotropy",
       "thickness",
       "layerAbsorption",
       "layerScattering",
+      "index",
+      "anisotropy",
     ],
     "Square footprint centered at x = y = 0. Depth increases along +z. Custom coefficients are monochromatic with a Henyey–Greenstein phase function.",
   ],
@@ -145,13 +145,13 @@ const labels = {
   sample: "Medium",
   width: "Side",
   depth: "Depth",
-  baseAbsorption: "Base μa",
-  baseScattering: "Base μs′",
+  baseAbsorption: "Absorption μa",
+  baseScattering: "Reduced scattering μs′",
   index: "Refractive index",
   anisotropy: "Anisotropy g",
-  thickness: "Top layer",
-  layerAbsorption: "Layer μa",
-  layerScattering: "Layer μs′",
+  thickness: "Thickness",
+  layerAbsorption: "Absorption μa",
+  layerScattering: "Reduced scattering μs′",
   wavelength: "Wavelength",
   power: "Power",
   na: "Numerical aperture",
@@ -192,10 +192,12 @@ for(const [id,mode] of [["browseStudies","Studies"],["browseChecks","Checks"],["
   $(id).onclick=()=>{libraryMode=mode;$("findExperiment").value="";gallery("All");$("libraryModes").scrollIntoView({block:"nearest"})};
 }
 function home(show) {
-  if(show)document.querySelector("header").append($("themeHost"));
-  else $("historyControl").before($("themeHost"));
+  const header = $("back").parentElement;
+  header.classList.toggle("bar", !show);
+  header.classList.toggle("studio-bar", !show);
   $("home").hidden = !show;
   $("back").disabled = show;
+  ScientificStudio.mountLogo($("back"), {name:"MomentRT",assets:"/",icon:"radiance.svg",gallery:show});
   $("editor").hidden = show;
   $("actions").hidden = show;
   $("resume").hidden = !current;
@@ -457,7 +459,9 @@ function meshSummary() {
     "beforeend",
     `<div class="nodeLimit" tabindex="0" data-info="nodeLimit"><span>${solver} node limit</span><span>${limit.toLocaleString()}</span>
  <progress value="${stats.nodes}" max="${limit}" aria-label="Nodes used"></progress></div>
- <dl><dt>Edge range</dt><dd>${+stats.edgeMin.toPrecision(3)} – ${+stats.edgeMax.toPrecision(3)} mm</dd>
+ <dl><dt>Nodes</dt><dd>${stats.nodes.toLocaleString("en-US")}</dd>
+ <dt>Tetrahedra</dt><dd>${stats.elements.toLocaleString("en-US")}</dd>
+ <dt>Edge range</dt><dd>${+stats.edgeMin.toPrecision(3)} – ${+stats.edgeMax.toPrecision(3)} mm</dd>
  <dt>Mesh volume</dt><dd>${+stats.volume.toPrecision(6)} mm³</dd></dl>
  <div class="quality" tabindex="0" data-info="quality"><h5>Element quality</h5>
  ${[
@@ -515,10 +519,11 @@ function renderViewportTools() {
       if (mesh) meshDisplay.rig.focus(axis);
       else scene.reset({x:"right", y:"front", z:"top", iso:"iso"}[axis]);
     },
-    perspective: mesh ? undefined : {
+    perspective: {
       id:"perspective", active:!!scene.perspectiveEnabled,
       run:() => {
         scene.perspectiveEnabled = !scene.perspectiveEnabled;
+        if(mesh) return display("mesh");
         renderViewportTools();
         scene.draw();
       },
@@ -574,30 +579,45 @@ function render() {
     idx = current.index;
   const target = type ? model[type][idx] : model;
   $("modelTools").hidden = !["Sample","Source","Detector","Inclusion"].includes(group);
-  $("snapping").value = current.snap ?? "Off";
   renderViewportTools();
-  for (const control of $("modelTools").querySelectorAll("[data-tool]")) {
-    control.setAttribute("aria-pressed", String(control.dataset.tool === (current.tool ?? "move")));
-    control.disabled = busy && control.dataset.tool !== "measure";
+  if (!$("modelTools").hidden) {
+    ScientificStudio.mountGeometryTools($("modelTools"), {
+      tools: [
+        ["Move", "Drag an object or an axis handle to move it. Shift-click to select several objects of the same kind."],
+        ["Scale", "Drag a size handle. Command-click or Ctrl-click an object to switch directly to scaling."],
+        ["Measure", "Select two object centers for distance. Add a third for angle and area. Escape ends measurement."],
+      ].map(([name, help]) => ({
+        name, help, pressed: name.toLowerCase() === (current.tool ?? "move"),
+        disabled: busy && name !== "Measure",
+        onClick: () => {
+          current.tool = name.toLowerCase();
+          current.measurePoints = [];
+          render();
+          scene.draw();
+        },
+      })),
+      snap: { value: current.snap ?? "Off", options: ["Off", "Axes & contacts", "Grid"],
+        help: "Align to the central axes and contact centers or snap to multiples of the global mesh step." },
+      onSnap: value => { current.snap = value; render(); },
+    });
   }
   const sections = $("sections");
   const stages = [
     ["Sample","geometry","Model"],["sources","source"],["detectors","detector"],["spheres","inclusion"],
     ["Mesh","mesh","Compute"],["Solver","solver"],["Results","results","Analyze"],["Studies","studies"],["Lab","lab"],
   ];
-  const utilities = [
-    {key:"Diagnostics",label:"Checks",icon:"checks",utility:true},
-    {key:"Queue",label:"Runs",icon:"queue",utility:true},
-  ];
   ScientificStudio.mountNavigation(sections,{
     active:type || group,
-    exports:{python:showPython,publish:showPublish},
-    items:[...stages.map(([key,icon,section])=>({
+    actions:{
+      python:showPython, publish:showPublish,
+      checks:{open:()=>{current.dock="Diagnostics";updateActivity()},help:"Review model checks and solver diagnostics."},
+      runs:{open:()=>{current.dock="Queue";updateActivity()},title:"Run queue and history"},
+    },
+    items:stages.map(([key,icon,section])=>({
       key,icon,section,label:types[key]?types[key]+"s":key,disabled:key==="Results"&&!result,
       help:groups[types[key]||key]?.[2]
-    })),...utilities],
+    })),
     select:key=>{
-      if(key==="Diagnostics"||key==="Queue"){current.dock=key;updateActivity();return}
       select(key,key===type?idx:0,key!=="Lab",key==="Results"&&result?.grid?"solve":"system");
     }
   });
@@ -606,8 +626,9 @@ function render() {
   sections.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
   fields.classList.toggle("measurements", group === "Results" && !!result?.grid);
   const sceneMenu = $("sceneMenu");
-  $("sceneButton").hidden = group !== "Results" || !result?.grid;
-  if ($("sceneButton").hidden && sceneMenu.matches(":popover-open")) sceneMenu.hidePopover();
+  const resultsBar = $("renderModes");
+  resultsBar.hidden = group !== "Results" || !result?.grid;
+  if (resultsBar.hidden && $("plot-settings").matches(":popover-open")) $("plot-settings").hidePopover();
   sceneMenu.replaceChildren();
   $("meshDock").replaceChildren();
   if (group !== "Studies") $("studySetup").setAttribute("aria-expanded","false");
@@ -659,7 +680,7 @@ function render() {
   $("displayTools").hidden = !scalar;
   const mode = fluence ? model.view : "volume";
   const activeMode = mode === "volume" && current.surfaces?.[current.view] ? "single" : mode;
-  ScientificStudio.mountFieldViews($("renderModes"), scalar ? [
+  ScientificStudio.mountResultTools(resultsBar, $("plotHeading"), scalar ? [
     ["volume", "Volume", "View the field throughout the volume."],
     ["single", "Single isosurface", "Inspect one threshold and adjust its value."],
     ...(fluence ? [
@@ -668,11 +689,12 @@ function render() {
     ] : []),
   ].map(([key,label,help])=>({label,help,active:key===activeMode,run:()=>showFieldView(key)})) : []);
   if (scalar) {
-    $("contrast").hidden = !model.spheres.length || mode !== "volume";
-    $("layerEffect").hidden = model.sample === "Uniform" || mode !== "volume";
+    $("contrast").hidden = !model.spheres.length;
+    $("layerEffect").hidden = model.sample === "Uniform";
     for (const control of document.querySelectorAll("[data-effect]"))
       control.setAttribute("aria-pressed", String(result.effect === control.dataset.effect));
     $("isoBox").hidden = activeMode !== "single";
+    $("sliceBox").hidden = activeMode !== "slices";
     $("isoValue").value = current.thresholds?.[current.view] ?? "";
   }
   $("heading").parentElement.hidden = true;
@@ -798,7 +820,7 @@ function render() {
     fields.append(card);
   }
   const names = type ? [...(type === "sources" ? ["wavelength"] : []), ...objectKeys(type, target)] : groups[group][1];
-  let sampleLibrary;
+  const samplePresets = [];
   const optical = inclusion ? document.createElement("section") : null;
   const geometry = inclusion ? document.createElement("section") : null;
   if (inclusion) {
@@ -824,15 +846,12 @@ function render() {
     fields.append(geometry, optical);
   }
   if ((group === "Sample" && !skin) || inclusion) {
-    const library = optical ?? document.createElement("details");
-    if (!inclusion)
-      library.innerHTML =
-        "<summary>Optical coefficient presets</summary><p>Illustrative μa and μs′ in mm⁻¹. Index and phase settings are unchanged.</p>";
     for (const region of type ? ["sphere"] : model.sample === "Layered" ? ["base", "layer"] : ["base"]) {
       const label = document.createElement("label");
-      label.textContent = region === "layer" ? "Upper layer" : region === "sphere" ? "Preset" : "Background";
+      label.textContent = "Preset";
       const menu = document.createElement("select");
       menu.dataset.info = "preset";
+      menu.setAttribute("aria-label", ({layer:"Surface layer",base:"Background",sphere:"Inclusion"})[region] + " preset");
       menu.disabled = busy;
       const placeholder = new Option("Custom", "");
       placeholder.disabled = true;
@@ -840,8 +859,8 @@ function render() {
       const presets = opticalPresets.filter((p) => !p[4] || p[4] === model.wavelength).map((p) => p.slice(0, 3));
       const saved = JSON.parse(localStorage.getItem("momentrt-materials") || "[]");
       presets.push(...saved.filter((entry) => entry[3] === model.wavelength));
-      presets.forEach(([name, a, b], i) => {
-        menu.add(new Option(inclusion ? name : name + " · " + a + ", " + b, String(i)));
+      presets.forEach(([name], i) => {
+        menu.add(new Option(name, String(i)));
       });
       {
         const match = presets.findLastIndex(
@@ -860,17 +879,17 @@ function render() {
         edited();
       };
       label.append(menu);
-      library.append(label);
       const absorption = type ? "absorption" : region + "Absorption",
         scattering = type ? "scattering" : region + "Scattering";
       const materialActions = document.createElement("div");
       materialActions.className = "materialActions";
-      library.append(materialActions);
+      if (inclusion) optical.append(label, materialActions);
+      else samplePresets.push({ region, label, materialActions });
       const store = button(
         materialActions,
-        region === "layer" ? "Save upper layer…" : region === "base" ? "Save background…" : "Save material…",
+        "Save preset…",
         () => {
-          const name = prompt("Name this coefficient pair at " + model.wavelength + " nm")?.trim();
+          const name = prompt("Save absorption and reduced scattering at " + model.wavelength + " nm")?.trim();
           if (!name) return;
           if (
             saved.some((e) => e[0] === name && e[3] === model.wavelength) &&
@@ -884,6 +903,7 @@ function render() {
         },
       );
       store.disabled = busy;
+      store.dataset.help = "Save absorption and reduced scattering for " + model.wavelength + " nm in this browser.";
       if (menu.selectedIndex > 0 && presets[menu.selectedIndex - 1].length === 4)
         button(materialActions, "Remove preset", () => {
           localStorage.setItem(
@@ -893,7 +913,6 @@ function render() {
           render();
         });
     }
-    if (!inclusion) sampleLibrary = library;
   }
   for (const key of names) {
     if (fiber && fiberOptions(type).includes(key)) continue;
@@ -1074,7 +1093,12 @@ function render() {
     }
   }
   if (inclusion) optical.append(optical.querySelector(".materialActions"));
-  if (sampleLibrary) fields.querySelector('[data-setting="baseAbsorption"]')?.before(sampleLibrary);
+  for (const { region, label, materialActions } of samplePresets) {
+    label.dataset.setting = region + "Preset";
+    materialActions.dataset.setting = region + "Actions";
+    fields.querySelector('[data-setting="' + region + 'Absorption"]').before(label);
+    fields.querySelector('[data-setting="' + region + 'Scattering"]').after(materialActions);
+  }
   if (type) {
     const coordinates = document.createElement("section");
     coordinates.className = "coordinates";
@@ -1168,8 +1192,7 @@ function render() {
       input.append(amount);
       fields.append(input);
     }
-    const volumeView =
-      ["adjoint", "banana"].includes(current.view) || (current.view === "solve" && model.view === "volume");
+    const volumeView = ["solve", "adjoint", "banana"].includes(current.view);
     if (result.effect && volumeView) {
       const summary = document.createElement("section");
       summary.id = "contrastSummary";
@@ -1516,6 +1539,7 @@ async function display(view) {
   tab.view = view;
   tab.iso = !!tab.surfaces?.[view];
   tab.threshold = tab.thresholds?.[view] ?? null;
+  scene.stopSlices();
   scene.unpair();
   $("meshViewport").hidden = true;
   renderViewportTools();
@@ -1527,8 +1551,7 @@ async function display(view) {
   const active = () => current === tab && tab.plots === plots && tab.view === view && tab.displayRequest === request;
   $("message").textContent = "";
   const sensitivity = ["adjoint", "banana"].includes(view);
-  const custom =
-    sensitivity || view === "system" || view === "flux" || (view === "solve" && tab.model.view === "volume");
+  const custom = sensitivity || view === "system" || view === "flux" || view === "solve";
   $("camera").hidden = $("stage").hidden = !custom;
   $("plot").hidden = custom;
   $("colorTools").hidden = !custom || !(sensitivity || view === "solve");
@@ -1647,6 +1670,7 @@ async function display(view) {
         return;
       }
       notify(error.message + " Using Plotly.");
+      $("colorTools").hidden = true;
       $("camera").hidden = $("stage").hidden = true;
       $("plot").hidden = false;
     }
@@ -1673,7 +1697,7 @@ async function display(view) {
         if (!active()) return;
         $("plot").hidden = true;
         $("meshViewport").hidden = false;
-        meshDisplay.show(renderer, tab, metric);
+        meshDisplay.show(renderer, tab, metric, !!scene.perspectiveEnabled);
         renderViewportTools();
         $("message").textContent = "";
         return;
@@ -1971,15 +1995,16 @@ function showFieldView(mode) {
     if (tab.model.view !== preference) {
       tab.model.view = preference;
       tab.dirty = true;
-      if (preference !== "volume") {
-        tab.comparison = null;
-        tab.result.effect = false;
-      }
     }
   }
   render();
-  display(tab.view);
+  if (scene.tab === tab && scene.fieldView === tab.view && scene.field && !$("stage").hidden) {
+    // Keep the loaded grid, camera, comparison and user-adjusted color limits.
+    tab.iso = mode === "single";
+    scene.draw();
+  } else display(tab.view);
 }
+$("threePlanes").oninput = () => scene.draw();
 $("isoValue").oninput = () => {
   const value = $("isoValue").value.trim() ? Number($("isoValue").value) : NaN;
   current.threshold = Number.isFinite(value) ? value : null;
@@ -2083,19 +2108,6 @@ window.onbeforeunload = (event) => {
   }
 };
 home(true);
-// Keep the menu clear of the model when the toolbar wraps.
-function positionSceneMenu() {
-  const toolbar = $("sceneButton").parentElement.getBoundingClientRect();
-  const menu = $("sceneMenu");
-  menu.style.setProperty("--scene-top", toolbar.bottom + 4 + "px");
-  menu.style.setProperty("--scene-right", Math.max(12, innerWidth - toolbar.right + 12) + "px");
-}
-$("sceneMenu").addEventListener("beforetoggle", (event) => {
-  if (event.newState === "open") positionSceneMenu();
-});
-new ResizeObserver(() => {
-  if ($("sceneMenu").matches(":popover-open")) positionSceneMenu();
-}).observe($("sceneButton").parentElement);
 function renderInspectorToggle() {
   const open = !$("workspace").classList.contains("focus");
   ScientificStudio.mountInspectorToggle($("inspectorHandle"), {
@@ -2107,27 +2119,10 @@ function renderInspectorToggle() {
     },
   });
 }
-const grip = document.querySelector(".grip");
-grip.onpointerdown = (event) => {
-  if (event.button !== 0) return;
-  const width = $("inspector").offsetWidth;
-  const side = current.group === "Studies" ? 1 : -1;
-  grip.setPointerCapture(event.pointerId);
-  grip.onpointermove = move => {
-    if (!grip.hasPointerCapture(move.pointerId)) return;
-    const next = Math.min(700,Math.max(270,width + side*(move.clientX-event.clientX)));
-    $("workspace").style.setProperty("--inspector-width", next + "px");
-  };
-  grip.onlostpointercapture = () => { grip.onpointermove = null; };
-};
-grip.ondblclick = () => $("workspace").style.removeProperty("--inspector-width");
+ScientificStudio.bindInspectorResize(document.querySelector(".grip"), $("inspector"), $("workspace"), "momentrt.inspector.width");
 // Resolve controls at event time because switching sections rebuilds the inspector.
 const infoDescriptions = {
   transportEquation: "Sources inject light through the top boundary. Φ is fluence rate, J is flux and L is radiance. SP3 solves two fields. P3 retains spherical harmonics through degree three.",
-  Move: "Drag an object or an axis handle to move it. Shift-click to select several objects of the same kind.",
-  Scale: "Drag a size handle. Command-click or Ctrl-click an object to switch directly to scaling.",
-  Measure: "Select two object centers for distance. Add a third for angle and area. Escape ends measurement.",
-  snapping: "Align to the central axes and contact centers or snap to multiples of the global mesh step.",
   extension: "Move one face of the box and keep the opposite face fixed. Positive Z increases depth.",
   inclusionShape:
     "Choose a sphere or axis-aligned box. A box starts with the sphere diameter on each side. A sphere fits inside the shortest side of a box.",
@@ -2138,7 +2133,6 @@ const infoDescriptions = {
   back: "Return to the example gallery. Your open projects stay available in the editor.",
   New: "Start a new contact experiment in a separate project tab.",
   Open: "Load a MomentRT JSON project from your computer into a new tab.",
-  sceneButton: "Choose which layers, objects and mesh edges to show over the computed field.",
   save: "Download the project settings as JSON. Run the project again to regenerate its results.",
   copyTab: "Open a copy of the current setup in a new tab to try changes independently.",
   theme: "Switch the workspace between light and dark colors.",
@@ -2157,9 +2151,6 @@ const infoDescriptions = {
   Studies: "Sweep one parameter across several values and compare power or coupling for every detector.",
   Duplicate: "Make an offset copy of the selected object with the same properties.",
   Delete: "Press Delete or Backspace to remove the selected object. At least one source and one detector must remain.",
-  "Optical coefficient presets": "Choose a pair of absorption and reduced scattering coefficients for this material.",
-  preset:
-    "Apply the selected absorption and reduced scattering values. The refractive index and phase function stay unchanged.",
   "Full diagnostics": "Read the model checks, sampling warnings and available solver diagnostics.",
   Fluence: "See the light arriving from all directions at each point, in W/m².",
   Flux: "Arrows show projected flow. Dots point along the viewing axis. Color shows magnitude. Use the Y face and a source region to follow flow into the sample.",
@@ -2306,9 +2297,7 @@ function updateInfo(target) {
           : "Select the object to inspect and edit. The listed diameter is in millimeters."
         : "Add another " + current.group.toLowerCase() + " to the model and edit its properties.";
     } else if (input.dataset.info === "preset") {
-      title = text === "Preset" ? "Optical preset" : text + " coefficients";
-      if (text === "Preset")
-        description = "Apply a pair of optical coefficients. Edit either value below to customize this inclusion.";
+      description = "Choose absorption and reduced scattering together, or edit either value below. Built-in presets are illustrative.";
     } else if (control.closest("#dashboard") && text === "Export CSV")
       description =
         current.view === "flux"

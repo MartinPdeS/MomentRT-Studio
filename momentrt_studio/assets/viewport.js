@@ -44,7 +44,7 @@ class Workbench {
     this.ctx = this.canvas.getContext("2d");
     this.volume = container.querySelector("#volume,.volume");
     this.probe = document.querySelector("#probe");
-    this.legend = container.querySelector("#legend");
+    this.legend = $("legend");
     this.flowTools = document.getElementById("flowTools");
     this.region = document.getElementById("region");
     this.density = document.getElementById("density");
@@ -550,11 +550,9 @@ class Workbench {
       if (this.tab) this.tab.camera = {az:this.az,el:this.el,zoom:this.zoom,fitFront:this.fitFront,focusPoint:this.focusPoint};
       Object.assign(this,tab.camera ?? {az:Math.PI/4,el:.56,zoom:1,fitFront:false,focusPoint:null});
     }
-    this.legend.classList.toggle("vertical", !!field);
-    if (!field) {
-      this.legend.removeAttribute("title");
-      this.legend.onpointerdown = this.legend.onpointermove = this.legend.ondblclick = null;
-    }
+    this.legend.oncontextmenu = null;
+    this.range = null;
+    this.stopSlices();
     this.flux = tab.view === "flux" ? tab.result.flux : null;
     this.flowTools.hidden = !this.flux;
     if (this.flux && this.lastFlux !== this.flux) {
@@ -571,15 +569,20 @@ class Workbench {
     if (field) $("isoUnit").textContent = field.unit === "dimensionless" ? "" : field.unit ?? "W/m²";
     $("comparisonTools").hidden = this.volume.hidden = this.legend.hidden = !field;
     if (field) {
-      this.min = Math.min(...field.values);
-      this.max = Math.max(...field.values);
+      this.min = Infinity;
+      this.max = -Infinity;
+      for (const grid of [field,this.peer?.field]) {
+        if (!grid) continue;
+        for (const v of grid.values) {
+          this.min = Math.min(this.min,v);
+          this.max = Math.max(this.max,v);
+        }
+      }
       if (this.peer?.field) {
-        this.min = Math.min(this.min, ...this.peer.field.values);
-        this.max = Math.max(this.max, ...this.peer.field.values);
         if (this.peer.field.signed) field = this.field = { ...field, signed: true };
         if (field.signed) this.peer.field = { ...this.peer.field, signed: true };
       }
-      this.range = [0, 100];
+
       if (field.signed) {
         this.max = Math.max(this.max, -this.min);
         this.min = -this.max;
@@ -598,9 +601,29 @@ class Workbench {
           : "Arrows show projected direction · Color shows strength";
       this.probe.textContent = this.flowHint;
       this.legend.hidden = false;
-      this.legend.innerHTML = `<span>|J| 0</span><i></i><span>${+this.flux.maximum.toPrecision(3)} W/m² · asinh</span>`;
+      this.fluxValues = this.flux.samples.map(([, , , x,y,z])=>Math.hypot(x,y,z));
     }
     this.draw();
+  }
+  stopSlices() {
+    if (!this.slicePlanes) return;
+    this.slicePlanes = null;
+    ScientificStudio.mountSlices($("slicePlayback"), null);
+  }
+  colorLimits(values,colors,unit,low,high,scaleFactor,log=false) {
+    ScientificStudio.mountScale(this.legend, {
+      values,colors,unit,low,high,scaleFactor,log,logFloor:0,manual:!!this.range,
+      reference:this.peer?.field?.values,
+      reset:()=>{this.range=null;this.draw()},
+      set:([a,b])=>{
+        if(this.field?.signed){
+          const radius=Math.abs(a!==low?a:b);
+          if(!radius)return;
+          this.range=[-radius,radius];
+        } else this.range=[a,b];
+        this.draw();
+      },
+    });
   }
   draw() {
     const w = this.container.clientWidth,
@@ -985,8 +1008,10 @@ class Workbench {
       [255, 140, 41],
       [255, 250, 191],
     ];
-    this.legend.querySelector("i").style.background =
-      "linear-gradient(90deg," + palette.map((rgb) => "rgb(" + rgb.join(",") + ")").join(",") + ")";
+    const [low,high]=this.range ?? [0,this.flux.maximum];
+    const factor=Math.max(1e-20,this.flux.maximum/100);
+    const start=Math.asinh(low/factor);
+    this.colorLimits(this.fluxValues,palette.map(rgb=>"rgb("+rgb.join(",")+")"),"|J| W/m²",low,high,factor);
     ctx.save();
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
@@ -994,7 +1019,7 @@ class Workbench {
       const { px, py, dx, dy, magnitude } = arrow;
       if (this.arrows.some((a) => (a.px - px) ** 2 + (a.py - py) ** 2 < gap ** 2)) continue;
       this.arrows.push(arrow);
-      const ratio = Math.asinh((100 * magnitude) / this.flux.maximum) / Math.asinh(100);
+      const ratio = Math.max(0,(Math.asinh(magnitude/factor)-start)/Math.max(1e-20,Math.asinh(high/factor)-start));
       const scaled = Math.min(1, ratio) * 4,
         index = Math.min(3, Math.floor(scaled));
       const rgb = palette[index].map((c, i) => Math.round(c + (palette[index + 1][i] - c) * (scaled - index)));
@@ -1045,11 +1070,14 @@ class Workbench {
  uniform vec3 rightAxis,downAxis,ray,size;
  uniform vec2 screen,limits;uniform float perspectiveFactor;
  uniform float scale;
- uniform bool logarithmic,compress,diverging,banana,iso;
- uniform float threshold,factor;
+ uniform vec3 planes;
+ uniform int sliceAxis;
+ uniform bool logarithmic,compress,diverging,banana,slices;
+ uniform int surfaceCount;
+ uniform float levels[8],factor;
  uniform vec3 colors[5];
  float mapped(float value){
- if(logarithmic)return log(value);
+ if(logarithmic)return log(max(value,1.e-37));
  if(compress)return asinh(value/factor);
  return value;
  }
@@ -1066,24 +1094,60 @@ class Workbench {
  float start=max(max(near.x,near.y),near.z),end=min(min(far.x,far.y),far.z);
  if(end<=start)discard;
  vec3 nodes=vec3(textureSize(field,0));
- float stepSize=(end-start)/112.;
- vec4 sum=vec4(0.);float previous=0.;
- for(int i=0;i<112;i++){
- vec3 p=origin+direction*(start+(float(i)+.5)*stepSize);
- float value=texture(field,(p.zyx*(nodes-1.)+.5)/nodes).r;
- float f=clamp((mapped(value)-mapped(limits.x))/max(1.e-20,mapped(limits.y)-mapped(limits.x)),0.,1.);
- if(iso){
-   if(i>0 && (value-threshold)*(previous-threshold)<=0. && value!=previous){
-    vec3 q=(p.zyx*(nodes-1.)+.5)/nodes;
-    vec3 d=1./nodes;
-    vec3 gradient=vec3(texture(field,q+vec3(d.x,0,0)).r-texture(field,q-vec3(d.x,0,0)).r,
-    texture(field,q+vec3(0,d.y,0)).r-texture(field,q-vec3(0,d.y,0)).r,
-    texture(field,q+vec3(0,0,d.z)).r-texture(field,q-vec3(0,0,d.z)).r);
-    float shade=.42+.58*abs(dot(normalize(gradient.zyx*(nodes.zyx-1.)/size),normalize(ray+vec3(.3,-.4,.15))));
-    sum=vec4(palette(f)*shade,1.);break;
+ float low=mapped(limits.x),span=max(1.e-20,mapped(limits.y)-low);
+ // The display grid is stored z-fastest. Intersect the actual central
+ // sample planes, including the upper middle sample for even dimensions.
+ if(slices){
+
+   float hit=end;
+   bool visible=false;
+   for(int axis=0;axis<3;axis++){
+     if(sliceAxis>=0 && axis!=sliceAxis)continue;
+     if(abs(direction[axis])<1.e-8)continue;
+     float t=(planes[axis]-origin[axis])/direction[axis];
+     if(t>=start && t<=hit){hit=t;visible=true;}
    }
-   previous=value;continue;
+   if(!visible)discard;
+   vec3 p=origin+direction*hit;
+   float value=texture(field,(p.zyx*(nodes-1.)+.5)/nodes).r;
+   pixel=vec4(palette((mapped(value)-low)/span),1.);
+   return;
  }
+ float stepSize=(end-start)/112.;
+ vec4 sum=vec4(0.);
+ float previous=0.;
+ for(int i=0;i<=112;i++){
+   if(surfaceCount==0 && i==112)break;
+   vec3 p=origin+direction*(start+(float(i)+(surfaceCount==0?.5:0.))*stepSize);
+   vec3 q=(p.zyx*(nodes-1.)+.5)/nodes;
+   float value=texture(field,q).r;
+   float f=clamp((mapped(value)-low)/span,0.,1.);
+   if(surfaceCount>0){
+     if(i>0 && value!=previous){
+       // Composite crossed levels front to back even when one ray step
+       // spans several levels near a concentrated source.
+       for(int j=0;j<8;j++){
+         if(j>=surfaceCount)break;
+         float level=levels[value>previous?j:surfaceCount-1-j];
+         float u=(level-previous)/(value-previous);
+         if(u>1. || u<0. || (u==0. && i>1))continue;
+         vec3 point=p-direction*((1.-u)*stepSize);
+         vec3 coord=(point.zyx*(nodes-1.)+.5)/nodes;
+         vec3 d=1./nodes;
+         vec3 gradient=vec3(
+           texture(field,coord+vec3(d.x,0,0)).r-texture(field,coord-vec3(d.x,0,0)).r,
+           texture(field,coord+vec3(0,d.y,0)).r-texture(field,coord-vec3(0,d.y,0)).r,
+           texture(field,coord+vec3(0,0,d.z)).r-texture(field,coord-vec3(0,0,d.z)).r);
+         vec3 normal=gradient.zyx*(nodes.zyx-1.)/size;
+         float shade=.48+.52*abs(dot(normal/max(length(normal),1.e-20),normalize(ray+vec3(.3,-.4,.15))));
+         float alpha=surfaceCount==1?1.:.28;
+         sum+=(1.-sum.a)*alpha*vec4(palette((mapped(level)-low)/span)*shade,1.);
+       }
+     }
+     if(sum.a>.995)break;
+     previous=value;
+     continue;
+   }
  float strength=diverging?abs(2.*f-1.):max(0.,f);
  if(diverging && limits.y==0.)strength=0.;
  vec3 color=palette(f);
@@ -1152,10 +1216,40 @@ class Workbench {
     const factor = Math.max(1e-20, Math.abs(this.min), Math.abs(this.max)) / 100;
     const map = (v) => (log ? Math.log(v) : mode === "asinh" ? Math.asinh(v / factor) : v);
     const inverse = (v) => (log ? Math.exp(v) : mode === "asinh" ? Math.sinh(v) * factor : v);
-    const [lower, upper] = this.range.map((p) => map(this.min) + ((map(this.max) - map(this.min)) * p) / 100);
+    if(log && this.range && this.range[0]<=0) this.range=null;
+    const [low,high] = this.range ?? [this.min,this.max];
+    const lower=map(low), upper=map(high);
     const settings = this.owner?.tab ?? this.tab;
-    gl.uniform1i(loc("iso"), !!settings.iso);
-    gl.uniform1f(loc("threshold"), settings.threshold ?? inverse((lower + upper) / 2));
+    const view = settings.view === "solve" ? settings.model.view : "volume";
+    const count = view === "isosurfaces" ? 8 : view === "volume" && settings.iso ? 1 : 0;
+    gl.uniform1i(loc("slices"), view === "slices");
+    if (view === "slices") {
+      const owner=this.owner ?? this;
+      if (!owner.slicePlanes) {
+        const shape=owner.field.shape;
+        const {width,depth}=owner.tab.model;
+        const centers=shape.map(n=>Math.floor(n/2)/(n-1));
+        owner.sliceAxis=2;
+        owner.slicePlanes=centers;
+        ScientificStudio.mountSlices($("slicePlayback"),{
+          shape,size:[width,width,depth],
+          seek:(axis,index)=>{
+            owner.sliceAxis=axis;
+            owner.slicePlanes[axis]=index/(shape[axis]-1);
+            owner.draw();
+          },
+        });
+      }
+      gl.uniform1i(loc("sliceAxis"),$("threePlanes").checked?-1:owner.sliceAxis);
+      gl.uniform3fv(loc("planes"),owner.slicePlanes);
+    } else if(!this.owner) this.stopSlices();
+    gl.uniform1i(loc("surfaceCount"), count);
+    if (count) {
+      const levels = Array.from({length: count}, (_, i) =>
+        inverse(lower + (upper - lower) * (i + 1) / (count + 1)));
+      if (count === 1 && settings.threshold != null) levels[0] = settings.threshold;
+      gl.uniform1fv(loc("levels[0]"), levels);
+    }
     gl.uniform3fv(
       loc("colors[0]"),
       stops.flatMap((s) => s.match(/../g).map((c) => parseInt(c, 16) / 255)),
@@ -1173,11 +1267,8 @@ class Workbench {
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     if (this.owner) return;
-    const gradient = stops.map((hex) => "#" + hex).join(",");
-    const unit = this.field.unit ?? "W/m²";
-    const ticks = Array.from({ length: 5 }, (_, i) => +inverse(upper - ((upper - lower) * i) / 4).toPrecision(3));
-    this.legend.innerHTML = `<b>${this.field.effect ? "Δ " : ""}${unit}</b><div class="ramp" style="background:linear-gradient(to top,${gradient})">${ticks.map((v, i) => `<span style="top:${i * 25}%">${v}</span>`).join("")}</div><small>${mode}</small>`;
-    this.legend.title = "Drag limits · Double-click to reset · Right-click to change scale or palette";
+    const unit=(this.field.effect?"Δ ":"")+(this.field.unit ?? "W/m²");
+    this.colorLimits(this.field.values,stops.map(hex=>"#"+hex),unit,low,high,mode==="asinh"?factor:undefined,log);
     this.legend.oncontextmenu = (e) => {
       e.preventDefault();
       commandMenu([
@@ -1198,30 +1289,6 @@ class Workbench {
             },
           ]),
       ]);
-    };
-    this.legend.onpointerdown = (e) => {
-      this.legend.setPointerCapture(e.pointerId);
-      this.limitDrag = {
-        y: e.clientY,
-        high: e.clientY < this.legend.getBoundingClientRect().top + this.legend.clientHeight / 2,
-        range: [...this.range],
-      };
-    };
-    this.legend.onpointermove = (e) => {
-      if (!this.legend.hasPointerCapture(e.pointerId) || !this.limitDrag) return;
-      const { y, high, range } = this.limitDrag;
-      const change = (100 * (y - e.clientY)) / this.legend.clientHeight;
-      if (high) this.range[1] = Math.min(100, Math.max(range[0] + 1, range[1] + change));
-      else this.range[0] = Math.max(0, Math.min(range[1] - 1, range[0] + change));
-      if (this.field.signed) {
-        const span = Math.max(1, high ? this.range[1] - 50 : 50 - this.range[0]);
-        this.range = [50 - span, 50 + span];
-      }
-      this.draw();
-    };
-    this.legend.ondblclick = () => {
-      this.range = [0, 100];
-      this.draw();
     };
   }
 }

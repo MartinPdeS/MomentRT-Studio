@@ -60,15 +60,6 @@ const choiceObserver = new MutationObserver(records => {
 choiceObserver.observe($("editor"),{childList:true,subtree:true,attributeFilter:["disabled","selected","hidden"]});
 document.querySelectorAll("#editor select").forEach(showChoices);
 
-$("snapping").onchange = event => current.snap = event.target.value;
-for (const control of $("modelTools").querySelectorAll("[data-tool]")) {
-  control.onclick = () => {
-    current.tool = control.dataset.tool;
-    current.measurePoints = [];
-    render();
-    scene.draw();
-  };
-}
 document.addEventListener("keydown",event=>{
   if (event.key !== "Escape" || $("editor").hidden || $("modelTools").hidden ||
       current.tool === "move" || document.querySelector("dialog[open]")) return;

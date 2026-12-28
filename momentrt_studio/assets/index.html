@@ -29,19 +29,16 @@
   </head>
   <body>
     <header>
-      <button class="brand" id="back" aria-label="MomentRT Studio · Workspace home" title="Workspace home" disabled>
-        <img class="darkLogo" src="/logo-dark.svg" alt="" />
-        <img class="lightLogo" src="/logo-light.svg" alt="" />
-        <img class="compactLogo" src="/radiance.svg" alt="" />
-        <span>Studio</span>
-      </button>
+      <button class="brand studio-home" id="back" aria-label="MomentRT Studio · Workspace home" title="Workspace home" disabled></button>
       <nav hidden id="actions">
-        <div id="projectFiles" role="group" aria-label="Project files"></div>
-        <button id="copyTab" title="Copy project" data-i="copy">Copy</button>
-        <button id="modelCommands" title="Search model commands (Ctrl/⌘ K)" aria-label="Search model commands" aria-keyshortcuts="Control+k Meta+k" data-i="search"></button>
-        <div id="tabs"></div>
+        <div class="file-actions">
+          <div id="projectFiles" role="group" aria-label="Project files"></div>
+          <button id="copyTab" title="Copy project" data-i="copy">Copy</button>
+          <button id="modelCommands" title="Search model commands (Ctrl/⌘ K)" aria-label="Search model commands" aria-keyshortcuts="Control+k Meta+k" data-i="search"></button>
+        </div>
+        <div class="project-title"><span class="dimension">3D</span><div class="tabs" id="tabs"></div></div>
         <div id="historyControl"></div>
-        <div id="solveControl"></div>
+        <div class="model-actions" id="solveControl"></div>
         <div id="studyActions" hidden>
           <div id="startControl"></div>
           <button type="submit" form="designForm" id="optimize" class="primary">Optimize</button>
@@ -52,7 +49,7 @@
         <div id="labActions" hidden></div>
 
       </nav>
-      <div id="themeHost"></div>
+      <div class="bar-settings" id="themeHost"></div>
     </header>
     <input hidden type="file" id="file" accept=".json" />
     <main id="home">
@@ -80,9 +77,7 @@
       </section>
     </main>
     <main id="editor" hidden>
-      <div class="workflow">
-        <nav id="sections" aria-label="Simulation sections"></nav>
-      </div>
+      <nav id="sections" aria-label="Simulation sections"></nav>
       <div id="studyToolbar" class="study-navigation" hidden>
         <div id="studyNavigation"></div>
         <button id="studySetup" aria-controls="inspector" aria-expanded="false">Study setup</button>
@@ -90,7 +85,7 @@
       </div>
       <div class="workspace" id="workspace">
         <section id="viewport">
-          <span class="grip"></span>
+          <span class="grip inspector-resize"></span>
           <section id="lab" hidden></section>
           <section id="study" hidden>
             <div class="spread">
@@ -132,40 +127,9 @@
           </section>
           <div id="meshDock"></div>
           <div class="spread" id="viewportBar">
-            <div id="modelTools" role="group" aria-label="Geometry tools" hidden>
-              <button data-tool="move"><svg viewBox="0 0 24 24"><path d="M12 2v20M2 12h20M8 6l4-4 4 4M8 18l4 4 4-4M6 8l-4 4 4 4M18 8l4 4-4 4"/></svg>Move</button>
-              <button data-tool="scale"><svg viewBox="0 0 24 24"><path d="M4 13V4h9M4 4l16 16M11 20h9v-9"/></svg>Scale</button>
-              <button data-tool="measure"><svg viewBox="0 0 24 24"><path d="M2 8l6-6 14 14-6 6zM6 6l3 3M10 10l3 3M14 14l3 3"/></svg>Measure</button>
-              <select id="snapping" aria-label="Snap to"><option value="Off">Snap off</option><option>Axes &amp; contacts</option><option>Grid</option></select>
-            </div>
+            <div id="modelTools" class="studio-tool-dock" role="group" aria-label="Geometry tools" hidden></div>
 
-            <div class="plotOptions"><div id="renderModes"></div>
-              <div id="displayTools" hidden>
-                <button id="contrast" data-effect="inclusions" hidden>Inclusion effect</button>
-                <button id="layerEffect" data-effect="layers" hidden>Layer effect</button>
-                <span class="quantity" id="isoBox"><input id="isoValue" type="text" inputmode="decimal" placeholder="Auto" aria-label="Isosurface threshold" /><span id="isoUnit"></span></span>
-              </div>
-              <div id="colorTools" hidden>
-                <label
-                  >Scale
-                  <select id="colorScale" data-info="Scale">
-                    <option value="asinh">Asinh</option>
-                    <option value="linear">Linear</option>
-                    <option value="log">Log</option>
-                  </select></label
-                >
-                <label
-                  >Palette<select id="palette">
-                    <option>Marine</option>
-                    <option>Viridis</option>
-                    <option>Inferno</option>
-                    <option>Turbo</option>
-                    <option>Coolwarm</option>
-                  </select></label
-                >
-              </div>
-              <button id="sceneButton" hidden popovertarget="sceneMenu" data-i="layers">Scene</button>
-            </div>
+            <div class="studio-results-bar" id="renderModes" hidden></div>
             <div id="meshViews" hidden></div>
           </div>
           <section id="stage">
@@ -178,13 +142,14 @@
                 <span class="viewName" hidden></span>
                 <canvas id="volume" hidden></canvas
                 ><canvas id="drawing" aria-label="Interactive sample geometry"></canvas>
-                <div id="legend" hidden></div>
               </div>
               <div id="second" hidden>
                 <canvas class="volume"></canvas><canvas class="drawing"></canvas><span class="viewName"></span>
               </div>
               <div id="probe"></div>
             </div>
+            <div id="legend" hidden></div>
+            <div id="slicePlayback"></div>
             <div id="comparisonTools" hidden></div>
             <div id="flowTools" hidden>
               <label
@@ -221,8 +186,8 @@
 
         </section>
         <div id="inspectorHandle"></div>
-        <aside id="inspector">
-          <div id="inspectorScroll">
+        <aside id="inspector" class="studio-inspector">
+          <div id="inspectorScroll" class="inspector-scroll">
             <h3 class="spread" hidden><span id="heading"></span></h3>
           <details id="fieldCard" class="settingsCard" open hidden><summary>Field display</summary>
           <div id="outputs" hidden></div></details>
@@ -320,27 +285,56 @@
         </aside>
       </div>
     </main>
-    <footer id="statusbar">
-      <div id="simulationStatus">
-        <span id="state" role="status"></span><div id="activityTabs">
-          <button hidden id="previous">Previous solution</button>
-          <div id="studioActivity"></div>
-        </div>
+    <footer id="statusbar" class="studio-footer">
+      <div id="simulationStatus" class="studio-status">
+        <span id="state" role="status"></span>
       </div>
-      <div id="meshCounts"><span id="nodeCount"></span><span id="cellCount"></span></div>
-          <section id="infoView" aria-label="Info View">
-            <div>
-              <svg aria-hidden="true" viewBox="0 0 16 16">
-                <circle cx="8" cy="8" r="6.5" />
-                <path d="M8 7v5M8 4v1.5" /></svg
-              ><strong id="infoTitle">Info View</strong>
-            </div>
-            <p id="infoText">Hover over a control or use Tab to learn what it does.</p>
-          </section>
-      <span id="modelType"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 6q3 3 6 0t6 0 7 0M2 12q3 3 6 0t6 0 7 0M2 18q3 3 6 0t6 0 7 0"/></svg><span id="modelName"></span></span>
+      <section class="context-help" id="infoView" aria-label="Info View">
+        <div>
+          <svg aria-hidden="true" viewBox="0 0 16 16">
+            <circle cx="8" cy="8" r="6.5" />
+            <path d="M8 7v5M8 4v1.5" />
+          </svg>
+          <strong id="infoTitle">Info View</strong>
+          <span id="infoText">Hover over a control or use Tab to learn what it does.</span>
+        </div>
+      </section>
+      <div id="activityTabs">
+        <button hidden id="previous">Previous solution</button>
+        <div id="studioActivity"></div>
+      </div>
+      <span id="modelType" class="physics-mark"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 6q3 3 6 0t6 0 7 0M2 12q3 3 6 0t6 0 7 0M2 18q3 3 6 0t6 0 7 0"/></svg><span id="modelName"></span></span>
       <small class="author">Author <strong>Martin Poinsinet de Sivry-Houle</strong></small>
     </footer>
-    <section id="sceneMenu" popover="auto" aria-label="Scene options"></section>
+    <section id="plot-settings" popover="auto" role="dialog" aria-label="Plot settings">
+      <div id="plotHeading"></div>
+      <div id="displayTools" hidden>
+        <button id="contrast" data-effect="inclusions" hidden>Inclusion effect</button>
+        <button id="layerEffect" data-effect="layers" hidden>Layer effect</button>
+        <label id="sliceBox" hidden><input type="checkbox" id="threePlanes" checked /> Three planes</label>
+        <label id="isoBox">Threshold<span class="quantity"><input id="isoValue" type="text" inputmode="decimal" placeholder="Auto" aria-label="Isosurface threshold" /><span id="isoUnit"></span></span></label>
+      </div>
+      <div id="colorTools" hidden>
+        <label
+          >Scale
+          <select id="colorScale" data-info="Scale">
+            <option value="asinh">Asinh</option>
+            <option value="linear">Linear</option>
+            <option value="log">Log</option>
+          </select></label
+        >
+        <label
+          >Palette<select id="palette">
+            <option>Marine</option>
+            <option>Viridis</option>
+            <option>Inferno</option>
+            <option>Turbo</option>
+            <option>Coolwarm</option>
+          </select></label
+        >
+      </div>
+      <div id="sceneMenu"></div>
+    </section>
     <dialog id="paletteDialog">
       <div class="spread">
         <input id="query" placeholder="Find a command…" aria-label="Find a command" /><button

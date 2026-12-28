@@ -1,7 +1,6 @@
 "use strict";
 function analysisGrid(tab) {
   if (tab.view === "flux") return tab.result.grid;
-  if (tab.view === "solve" && tab.model.view !== "volume") return tab.result.grid;
   if (scene.tab === tab && scene.field && scene.fieldView === tab.view && !$("stage").hidden) return scene.field;
   return tab.view === "solve" ? tab.result.grid : null;
 }

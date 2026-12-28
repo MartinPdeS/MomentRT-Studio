@@ -84,7 +84,7 @@ class MeshDisplay {
     this.viewport.draw();
   }
 
-  show(api, tab, metric) {
+  show(api, tab, metric, perspective) {
     const host = $("meshViewport");
     const { width, depth } = tab.model;
     const figure = tab.plots.mesh;
@@ -97,11 +97,12 @@ class MeshDisplay {
       this.rig.restore("iso", this.poses.get(tab));
       this.tab = tab;
     }
-    if (!this.viewport || this.size !== size) {
+    if (!this.viewport || this.size !== size || this.perspective !== perspective) {
+      this.perspective = perspective;
       this.viewport?.dispose();
       this.figure = null;
       this.size = size;
-      this.viewport = api.mountViewport(host, { size, rig: this.rig, label: "Tetrahedral mesh" });
+      this.viewport = api.mountViewport(host, { size, perspective, rig: this.rig, label: "Tetrahedral mesh" });
     }
     const view = this.viewport;
     if (this.figure !== figure || this.metric !== metric) {
