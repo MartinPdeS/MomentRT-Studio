@@ -68,6 +68,7 @@ class Workbench {
       return;
     }
     this.flowTools.oninput = () => {
+      syncFieldTools(this.tab,true);
       this.flowHint =
         $("flowMode").value === "Streamlines"
           ? "Approximate streamlines from sampled flux · Arrows indicate direction"
@@ -75,7 +76,6 @@ class Workbench {
       this.probe.textContent = this.flowHint;
       this.draw();
     };
-    $("colorTools").oninput = () => this.draw();
     this.reset();
     new ResizeObserver(() => this.draw()).observe(container);
     this.canvas.ondblclick = (e) => {
@@ -97,6 +97,7 @@ class Workbench {
       this.draw();
     };
     this.canvas.onpointerleave = () => {
+      this.probe.dispatchEvent(new CustomEvent("field-sample",{bubbles:true,detail:{value:null}}));
       this.probe.textContent = this.flux ? this.flowHint : "";
       if (!this.hovered) return;
       this.hovered = null;
@@ -329,13 +330,8 @@ class Workbench {
     const orientation = [this.az, this.el].join();
     if (cube.dataset.orientation === orientation) return;
     cube.dataset.orientation = orientation;
-    cube.replaceChildren();
-    for(const [i,name] of ["right","back","top"].entries()){
-      const dx=this.right[i]*(i===2?-1:1),dy=this.down[i]*(i===2?-1:1);
-      const color=["#f47d82","#45c6a9","#64abf5"][i];
-      cube.insertAdjacentHTML("beforeend",`<g data-view="${name}"><path stroke="${color}" stroke-width="2" d="M42 42l${dx*26} ${dy*26}"/><text x="${42+dx*37}" y="${46+dy*37}" style="fill:${color}">${"XYZ"[i]}</text></g>`);
-    }
-    cube.onclick=e=>this.reset(e.target.closest("g")?.dataset.view??"iso");
+    // The sample coordinate system uses positive depth into the material.
+    ScientificStudio.projectAxes(cube.querySelector("svg"),this.right,[this.down[0],this.down[1],-this.down[2]]);
   }
   drawHandles() {
     const tab = this.tab,
@@ -429,24 +425,20 @@ class Workbench {
       for (const [index, s] of m.sources.entries()) {
         if (this.region.value !== "all" && index !== +this.region.value) continue;
         for (let i = 0; i < +this.density.value; i++) {
-          let point = [s.x + ((2 * i) / (+this.density.value - 1) - 1) * s.radius, s.y, 0.01];
-          const line = [];
-          for (let k = 0; k < 110; k++) {
-            const [x, y, z] = point;
-            if (Math.max(Math.abs(x), Math.abs(y)) > m.width / 2 || z < 0 || z > m.depth) break;
-            line.push(point);
-            const vector = [0, 0, 0];
-            const radius = Math.max(m.step, Math.max(m.width, m.depth) / 10);
-            for (const a of flux.samples) {
-              const d = (a[0] - x) ** 2 + (a[1] - y) ** 2 + (a[2] - z) ** 2;
-              if (d > radius ** 2) continue;
-              for (let j = 0; j < 3; j++) vector[j] += a[3 + j] / (d + step ** 2);
+          const seed=[s.x+((2*i)/(+this.density.value-1)-1)*s.radius,s.y,.01];
+          const radius=Math.max(m.step,Math.max(m.width,m.depth)/10);
+          const line=this.traceStreamline(seed,step,([x,y,z])=>{
+            if(Math.max(Math.abs(x),Math.abs(y))>m.width/2 || z<0 || z>m.depth)return;
+            const vector=[0,0,0];
+            for(const a of flux.samples){
+              const d=(a[0]-x)**2+(a[1]-y)**2+(a[2]-z)**2;
+              if(d>radius**2)continue;
+              for(let j=0;j<3;j++)vector[j]+=a[3+j]/(d+step**2);
             }
-            const norm = Math.hypot(...vector);
-            if (!norm) break;
-            point = point.map((v, j) => v + (step * vector[j]) / norm);
-            if (k > 4 && Math.hypot(...point.map((v, j) => v - line[k - 4][j])) < step) break;
-          }
+            const norm=Math.hypot(...vector);
+            if(norm)return {dir:vector.map(v=>v/norm),norm,magnitude:norm};
+          },undefined,110).points;
+          if(line.length<2)continue;
           lines.push(line);
         }
       }
@@ -501,24 +493,18 @@ class Workbench {
       this.probe.textContent = `(${coords}) mm · J = (${components}) W/m² · |J| = ${+magnitude.toPrecision(4)} W/m²`;
       return;
     }
-    const xy = this.plane(e, 0);
-    if (!xy) {
-      this.probe.textContent = "Use 3D or Top to probe the sample";
+    if(grid){
+      const point=this.gridRenderer?.pick(e.offsetX,e.offsetY);
+      const value=point && sampleGrid(grid,...point);
+      this.probe.dispatchEvent(new CustomEvent("field-sample",{bubbles:true,detail:{value}}));
+      if(!point || !Number.isFinite(value)){this.probe.textContent="";return}
+      const mm=[(point[0]-.5)*m.width,(point[1]-.5)*m.width,point[2]*m.depth];
+      this.probe.textContent=`Interpolated (${mm.map(n=>n.toFixed(2)).join(", ")}) mm · ${value.toPrecision(4)} ${grid.unit??"W/m²"}`;
       return;
     }
-    const [x, y] = xy;
-    if (Math.max(Math.abs(x), Math.abs(y)) > m.width / 2) {
-      this.probe.textContent = "";
-      return;
-    }
-    if (!grid) {
-      this.probe.textContent = `x ${x.toFixed(2)} · y ${y.toFixed(2)} mm`;
-      return;
-    }
-    const [nx, ny, nz] = grid.shape;
-    const i = Math.round((x / m.width + 0.5) * (nx - 1)),
-      j = Math.round((y / m.width + 0.5) * (ny - 1));
-    this.probe.textContent = `${grid.interpolated ? "Interpolated" : "Node"} (${((i / (nx - 1) - 0.5) * m.width).toFixed(2)}, ${((j / (ny - 1) - 0.5) * m.width).toFixed(2)}, 0.00) mm · ${grid.values[(i * ny + j) * nz].toPrecision(4)} ${grid.unit ?? "W/m²"}`;
+    const xy=this.plane(e,0);
+    this.probe.textContent=xy && Math.max(...xy.map(Math.abs))<=m.width/2 ?
+      `x ${xy[0].toFixed(2)} · y ${xy[1].toFixed(2)} mm` : "";
   }
   project(x, y, z) {
     const dz = z - this.tab.model.depth / 2;
@@ -566,6 +552,7 @@ class Workbench {
     this.marker = null;
     this.fieldView = tab.view;
     this.field = field;
+    $("isoBox").hidden=true;
     if (field) $("isoUnit").textContent = field.unit === "dimensionless" ? "" : field.unit ?? "W/m²";
     $("comparisonTools").hidden = this.volume.hidden = this.legend.hidden = !field;
     if (field) {
@@ -587,11 +574,8 @@ class Workbench {
         this.max = Math.max(this.max, -this.min);
         this.min = -this.max;
       }
-      const log = $("colorScale").querySelector('[value="log"]');
-      log.disabled = this.min <= 0 || field.nodalMinimum <= 0 || this.peer?.field?.nodalMinimum <= 0;
-      const mode = $("colorScale");
-      if (log.disabled && mode.value === "log") mode.value = "asinh";
-      mode.title = log.disabled ? "Log unavailable for nonpositive values" : "Color scale";
+      this.logAvailable=this.min>0 && !(field.nodalMinimum<=0 || this.peer?.field?.nodalMinimum<=0);
+      syncFieldTools(tab,true);
     }
     this.probe.textContent = "";
     if (this.flux) {
@@ -1001,17 +985,14 @@ class Workbench {
     // Keep stronger arrows when overlapping projections would hide the source region.
     this.arrows = [];
     const gap = spacing * ($("flowMode").value === "Streamlines" ? 2.4 : 0.72);
-    const palette = [
-      [108, 139, 227],
-      [48, 177, 251],
-      [18, 209, 194],
-      [255, 140, 41],
-      [255, 250, 191],
-    ];
+    const plot=this.tab.fieldPlots.flux;
+    const colors=ScientificStudio.palettes[plot.palette==="Auto"?"Marine":plot.palette];
+    const palette=colors.map(hex=>hex.match(/[a-f0-9]{2}/gi).map(c=>parseInt(c,16)));
     const [low,high]=this.range ?? [0,this.flux.maximum];
-    const factor=Math.max(1e-20,this.flux.maximum/100);
-    const start=Math.asinh(low/factor);
-    this.colorLimits(this.fluxValues,palette.map(rgb=>"rgb("+rgb.join(",")+")"),"|J| W/m²",low,high,factor);
+    const factor=plot.mapping==="asinh"?Math.max(1e-20,this.flux.maximum/100):undefined;
+    const map=v=>factor?Math.asinh(v/factor):v;
+    const start=map(low);
+    this.colorLimits(this.fluxValues,colors,"|J| W/m²",low,high,factor);
     ctx.save();
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
@@ -1019,9 +1000,9 @@ class Workbench {
       const { px, py, dx, dy, magnitude } = arrow;
       if (this.arrows.some((a) => (a.px - px) ** 2 + (a.py - py) ** 2 < gap ** 2)) continue;
       this.arrows.push(arrow);
-      const ratio = Math.max(0,(Math.asinh(magnitude/factor)-start)/Math.max(1e-20,Math.asinh(high/factor)-start));
-      const scaled = Math.min(1, ratio) * 4,
-        index = Math.min(3, Math.floor(scaled));
+      const ratio = Math.max(0,(map(magnitude)-start)/Math.max(1e-20,map(high)-start));
+      const scaled = Math.min(1, ratio) * (colors.length-1),
+        index = Math.min(colors.length-2, Math.floor(scaled));
       const rgb = palette[index].map((c, i) => Math.round(c + (palette[index + 1][i] - c) * (scaled - index)));
       const color = `rgb(${rgb.join(",")})`;
       const length = Math.min(30, spacing * 0.66);
@@ -1051,180 +1032,20 @@ class Workbench {
     }
     ctx.restore();
   }
-  initVolume() {
-    const gl = this.volume.getContext("webgl2", { alpha: true, premultipliedAlpha: true });
-    if (!gl?.getExtension("OES_texture_float_linear"))
-      throw Error("GPU volume rendering requires WebGL 2 with floating-point filtering.");
-    const program = gl.createProgram();
-    for (const [type, src] of [
-      [
-        gl.VERTEX_SHADER,
-        `#version 300 es
- void main(){vec2 p=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);gl_Position=vec4(p,0.,1.);}`,
-      ],
-      [
-        gl.FRAGMENT_SHADER,
-        `#version 300 es
- precision highp float;
- uniform highp sampler3D field;
- uniform vec3 rightAxis,downAxis,ray,size;
- uniform vec2 screen,limits;uniform float perspectiveFactor;
- uniform float scale;
- uniform vec3 planes;
- uniform int sliceAxis;
- uniform bool logarithmic,compress,diverging,banana,slices;
- uniform int surfaceCount;
- uniform float levels[8],factor;
- uniform vec3 colors[5];
- float mapped(float value){
- if(logarithmic)return log(max(value,1.e-37));
- if(compress)return asinh(value/factor);
- return value;
- }
- out vec4 pixel;
- vec3 palette(float f){
- float t=clamp(f,0.,1.)*4.;int i=min(3,int(t));return mix(colors[i],colors[i+1],t-float(i));}
- void main(){
- vec2 uv=(gl_FragCoord.xy-screen*.5)/scale;
- vec3 origin=(uv.x*rightAxis-uv.y*downAxis)/size+.5;
- vec3 direction=(ray+perspectiveFactor*(uv.x*rightAxis-uv.y*downAxis))/size;
- vec3 inv=1./mix(direction,vec3(1.e-8),lessThan(abs(direction),vec3(1.e-8)));
- vec3 a=-origin*inv,b=(1.-origin)*inv;
- vec3 near=min(a,b),far=max(a,b);
- float start=max(max(near.x,near.y),near.z),end=min(min(far.x,far.y),far.z);
- if(end<=start)discard;
- vec3 nodes=vec3(textureSize(field,0));
- float low=mapped(limits.x),span=max(1.e-20,mapped(limits.y)-low);
- // The display grid is stored z-fastest. Intersect the actual central
- // sample planes, including the upper middle sample for even dimensions.
- if(slices){
-
-   float hit=end;
-   bool visible=false;
-   for(int axis=0;axis<3;axis++){
-     if(sliceAxis>=0 && axis!=sliceAxis)continue;
-     if(abs(direction[axis])<1.e-8)continue;
-     float t=(planes[axis]-origin[axis])/direction[axis];
-     if(t>=start && t<=hit){hit=t;visible=true;}
-   }
-   if(!visible)discard;
-   vec3 p=origin+direction*hit;
-   float value=texture(field,(p.zyx*(nodes-1.)+.5)/nodes).r;
-   pixel=vec4(palette((mapped(value)-low)/span),1.);
-   return;
- }
- float stepSize=(end-start)/112.;
- vec4 sum=vec4(0.);
- float previous=0.;
- for(int i=0;i<=112;i++){
-   if(surfaceCount==0 && i==112)break;
-   vec3 p=origin+direction*(start+(float(i)+(surfaceCount==0?.5:0.))*stepSize);
-   vec3 q=(p.zyx*(nodes-1.)+.5)/nodes;
-   float value=texture(field,q).r;
-   float f=clamp((mapped(value)-low)/span,0.,1.);
-   if(surfaceCount>0){
-     if(i>0 && value!=previous){
-       // Composite crossed levels front to back even when one ray step
-       // spans several levels near a concentrated source.
-       for(int j=0;j<8;j++){
-         if(j>=surfaceCount)break;
-         float level=levels[value>previous?j:surfaceCount-1-j];
-         float u=(level-previous)/(value-previous);
-         if(u>1. || u<0. || (u==0. && i>1))continue;
-         vec3 point=p-direction*((1.-u)*stepSize);
-         vec3 coord=(point.zyx*(nodes-1.)+.5)/nodes;
-         vec3 d=1./nodes;
-         vec3 gradient=vec3(
-           texture(field,coord+vec3(d.x,0,0)).r-texture(field,coord-vec3(d.x,0,0)).r,
-           texture(field,coord+vec3(0,d.y,0)).r-texture(field,coord-vec3(0,d.y,0)).r,
-           texture(field,coord+vec3(0,0,d.z)).r-texture(field,coord-vec3(0,0,d.z)).r);
-         vec3 normal=gradient.zyx*(nodes.zyx-1.)/size;
-         float shade=.48+.52*abs(dot(normal/max(length(normal),1.e-20),normalize(ray+vec3(.3,-.4,.15))));
-         float alpha=surfaceCount==1?1.:.28;
-         sum+=(1.-sum.a)*alpha*vec4(palette((mapped(level)-low)/span)*shade,1.);
-       }
-     }
-     if(sum.a>.995)break;
-     previous=value;
-     continue;
-   }
- float strength=diverging?abs(2.*f-1.):max(0.,f);
- if(diverging && limits.y==0.)strength=0.;
- vec3 color=palette(f);
-
-
- // Fixed volume extinction per sample diagonal, independent of geometry opacity.
- float alpha=1.-exp(-16.*stepSize/length(size)*(banana?pow(strength,3.):(diverging?pow(strength,2.4):.018+pow(strength,1.25))));
- sum+=(1.-sum.a)*alpha*vec4(color,1.);
- if(sum.a>.995)break;
- }
- pixel=sum;
- }`,
-      ],
-    ]) {
-      const sh = gl.createShader(type);
-      gl.shaderSource(sh, src);
-      gl.compileShader(sh);
-      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(sh));
-      gl.attachShader(program, sh);
-    }
-    gl.linkProgram(program);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
-    gl.useProgram(program);
-    gl.bindTexture(gl.TEXTURE_3D, gl.createTexture());
-    for (const key of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R])
-      gl.texParameteri(gl.TEXTURE_3D, key, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    this.gl = gl;
-    this.program = program;
-  }
-  renderVolume(w, h) {
-    if (!this.gl) this.initVolume();
-    const gl = this.gl,
-      loc = (key) => gl.getUniformLocation(this.program, key),
-      m = this.tab.model;
-    w = Math.round(w);
-    h = Math.round(h);
-    if (this.volume.width !== w || this.volume.height !== h) {
-      this.volume.width = w;
-      this.volume.height = h;
-    }
-    gl.viewport(0, 0, w, h);
-    if (this.loaded !== this.field) {
-      const [nx, ny, nz] = this.field.shape;
-      gl.texImage3D(gl.TEXTURE_3D, 0, gl.R32F, nz, ny, nx, 0, gl.RED, gl.FLOAT, new Float32Array(this.field.values));
-      this.loaded = this.field;
-    }
-    const mode = $("colorScale").value;
-    const log = mode === "log";
-    gl.uniform1i(loc("compress"), mode === "asinh");
-    gl.uniform1i(loc("logarithmic"), log);
-    gl.uniform1i(loc("diverging"), !!this.field.signed);
-    gl.uniform1i(loc("banana"), this.tab.view === "banana");
-    gl.uniform1f(loc("perspectiveFactor"), this.perspective);
-    gl.uniform1f(loc("scale"), this.scale);
-    gl.uniform2f(loc("screen"), 2 * this.center[0], 2 * (h - this.center[1]));
-    const palettes = {
-      Marine: ["1c1f69", "1f73d6", "12d1c2", "ff8c29", "fffabf"],
-      Viridis: ["440154", "3b528b", "21918c", "5ec962", "fde725"],
-      Inferno: ["000004", "57106e", "bc3754", "f98e09", "fcffa4"],
-      Turbo: ["30123b", "28bbec", "a4fc3c", "fb8022", "7a0403"],
-      Coolwarm: ["3b4cc0", "8db0fe", "dddcdc", "f4987a", "b40426"],
-    };
-    const stops = this.field.signed ? ["2bcaff", "2189c1", "262838", "ff821a", "fffabf"] : palettes[$("palette").value];
-    $("palette").disabled = !!this.field.signed;
+  renderVolume(w,h) {
+    const owner=this.owner??this;
+    const plot=owner.tab.fieldPlots[owner.tab.view];
+    const {view,mapping:mode}=plot;
+    const log=mode==="log";
+    const m=this.tab.model;
+    const colors=ScientificStudio.palettes[this.field.signed?"Balance":plot.palette==="Auto"?"Marine":plot.palette];
     const factor = Math.max(1e-20, Math.abs(this.min), Math.abs(this.max)) / 100;
     const map = (v) => (log ? Math.log(v) : mode === "asinh" ? Math.asinh(v / factor) : v);
     const inverse = (v) => (log ? Math.exp(v) : mode === "asinh" ? Math.sinh(v) * factor : v);
     if(log && this.range && this.range[0]<=0) this.range=null;
     const [low,high] = this.range ?? [this.min,this.max];
     const lower=map(low), upper=map(high);
-    const settings = this.owner?.tab ?? this.tab;
-    const view = settings.view === "solve" ? settings.model.view : "volume";
-    const count = view === "isosurfaces" ? 8 : view === "volume" && settings.iso ? 1 : 0;
-    gl.uniform1i(loc("slices"), view === "slices");
-    if (view === "slices") {
-      const owner=this.owner ?? this;
+    if(!plot.normal && (view==="Slice" || view==="Clip")){
       if (!owner.slicePlanes) {
         const shape=owner.field.shape;
         const {width,depth}=owner.tab.model;
@@ -1240,55 +1061,47 @@ class Workbench {
           },
         });
       }
-      gl.uniform1i(loc("sliceAxis"),$("threePlanes").checked?-1:owner.sliceAxis);
-      gl.uniform3fv(loc("planes"),owner.slicePlanes);
     } else if(!this.owner) this.stopSlices();
-    gl.uniform1i(loc("surfaceCount"), count);
-    if (count) {
-      const levels = Array.from({length: count}, (_, i) =>
-        inverse(lower + (upper - lower) * (i + 1) / (count + 1)));
-      if (count === 1 && settings.threshold != null) levels[0] = settings.threshold;
-      gl.uniform1fv(loc("levels[0]"), levels);
+    const axis=owner.sliceAxis??2;
+    const size=[m.width,m.width,m.depth];
+    const cut=[0,0,0,((owner.slicePlanes?.[axis]??.5)-.5)*size[axis]];
+    cut[axis]=1;
+    if(plot.normal) {
+      const extent=size.reduce((sum,d,i)=>sum+d*Math.abs(plot.normal[i]),0);
+      cut.splice(0,4,...plot.normal,extent*((plot.offset??.5)-.5));
     }
-    gl.uniform3fv(
-      loc("colors[0]"),
-      stops.flatMap((s) => s.match(/../g).map((c) => parseInt(c, 16) / 255)),
-    );
-    gl.uniform2f(loc("limits"), inverse(lower), inverse(upper));
-    gl.uniform1f(loc("factor"), factor);
-
-    gl.uniform3f(loc("size"), m.width, m.width, m.depth);
-    for (const [key, val] of Object.entries({
-      rightAxis: this.right,
-      downAxis: this.down,
-      ray: this.ray,
-    }))
-      gl.uniform3fv(loc(key), val);
-    gl.clear(gl.COLOR_BUFFER_BIT);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-    if (this.owner) return;
+    const level=owner.tab.threshold??inverse((lower+upper)/2);
+    const levels=view!=="Isosurface"?[]:plot.nestedLevels?
+      [level-(high-low)*.15,level,level+(high-low)*.15]:[level];
+    this.gridRenderer??=new owner.GridRenderer(this.volume);
+    this.gridRenderer.draw(w,h,{
+      field:this.field,view,camera:this,size,low,high,colors,mapping:mode,factor,
+      signed:this.field.signed,exponent:this.tab.view==="banana"?3:this.field.signed?2.4:1.25,
+      planes:owner.slicePlanes,axis:plot.cross?-1:axis,cut,oblique:!!plot.normal,levels,
+      transfer:plot.transfer,isolines:view==="Slice" && plot.isolines,
+    });
+    if(this.owner)return;
     const unit=(this.field.effect?"Δ ":"")+(this.field.unit ?? "W/m²");
-    this.colorLimits(this.field.values,stops.map(hex=>"#"+hex),unit,low,high,mode==="asinh"?factor:undefined,log);
-    this.legend.oncontextmenu = (e) => {
-      e.preventDefault();
-      commandMenu([
-        ...Array.from($("palette").options, (o) => [
-          "Palette · " + o.text,
-          () => {
-            $("palette").value = o.value;
-            this.draw();
-          },
-        ]).filter(() => !this.field.signed),
-        ...Array.from($("colorScale").options)
-          .filter((o) => !o.disabled)
-          .map((o) => [
-            "Scale · " + o.text,
-            () => {
-              $("colorScale").value = o.value;
-              this.draw();
-            },
-          ]),
-      ]);
+    $("isoBox").hidden=view!=="Isosurface";
+    if(view==="Isosurface"){
+      const valid=upper>lower && Number.isFinite(upper-lower);
+      const fraction=valid?(map(Math.max(low,Math.min(high,level)))-lower)/(upper-lower):.5;
+      $("isoValue").placeholder=String(+level.toPrecision(6));
+      ScientificStudio.mountThreshold($("isoSlider"),{
+        value:fraction,disabled:!valid,step:.001,
+        change:position=>{
+          const value=inverse(lower+position*(upper-lower));
+          owner.tab.threshold=value;
+          (owner.tab.thresholds??={})[owner.tab.view]=value;
+          $("isoValue").value=String(+value.toPrecision(8));
+          owner.draw();
+        },
+      });
+    }
+    this.colorLimits(this.field.values,colors,unit,low,high,mode==="asinh"?factor:undefined,log);
+    this.legend.oncontextmenu=event=>{
+      event.preventDefault();
+      $("plot-settings").showPopover();
     };
   }
 }

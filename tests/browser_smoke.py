@@ -266,7 +266,9 @@ try:
         page.wait_for_selector("#state:text-is('Solved')", timeout=95000)
         field_views = page.get_by_role("group", name="Field view", exact=True)
         settings = page.get_by_role("button", name="Plot settings", exact=True)
-        assert field_views.locator("button svg").count() == 4
+        axis = page.locator("#cube .orientation-axes line").first
+        assert axis.evaluate("line => getComputedStyle(line).stroke === getComputedStyle(line).color")
+        assert field_views.locator("button svg").count() == 5 + int(page.evaluate("!!current.result.flux"))
         settings.click()
         page.select_option("#palette", "Viridis")
         page.select_option("#colorScale", "linear")
@@ -279,33 +281,49 @@ try:
         ticks = legend.inner_text()
         camera = page.evaluate("[scene.az, scene.el, scene.zoom]")
         page.evaluate("window.originalField = scene.field")
+        assert page.get_by_role("button", name="Show results", exact=True).is_visible()
+        assert not page.locator("#dashboard nav").get_by_text("Section", exact=True).count()
         frames = set()
-        for label in ("Single isosurface", "Isosurfaces", "Slices", "Volume"):
+        for label in ("Surface", "Isosurface", "Slice", "Clip", "Volume"):
             control = field_views.get_by_role("button", name=label, exact=True)
             control.click()
             assert control.get_attribute("aria-pressed") == "true"
+            assert page.is_visible("#isoBox") == (label == "Isosurface")
+            if label == "Isosurface":
+                slider = page.get_by_role("slider", name="Threshold", exact=True)
+                slider.fill("0.4")
+                assert page.input_value("#isoValue")
+                page.fill("#isoValue", "")
             settings.click()
-            assert page.is_visible("#isoBox") == (label == "Single isosurface")
-            assert page.is_visible("#sliceBox") == (label == "Slices")
-            if label == "Slices":
+            assert page.is_visible("#sliceBox") == (label == "Slice")
+            if label == "Slice":
                 page.get_by_label("Three planes").uncheck()
+            elif label == "Clip":
+                oblique = page.get_by_label("Oblique plane")
+                oblique.check()
+                assert page.locator("#slicePlayback").is_hidden()
+                oblique.uncheck()
+            elif label == "Isosurface":
+                switch = page.get_by_label("Three levels")
+                assert switch.bounding_box()["height"] <= 18
+                switch.check()
             assert page.is_visible("#camera") and page.is_visible("#colorTools") and page.is_hidden("#plot")
             assert legend.is_visible() and legend.inner_text() == ticks
             assert page.input_value("#palette") == "Viridis" and page.input_value("#colorScale") == "linear"
             assert page.evaluate("[scene.az, scene.el, scene.zoom]") == camera
-            assert page.evaluate("scene.field === window.originalField && scene.gl.getError() === 0")
+            assert page.evaluate("scene.field === window.originalField && scene.gridRenderer.gl.getError() === 0")
             page.keyboard.press("Escape")
-            if label == "Slices":
+            if label == "Slice":
                 player = page.locator("#slicePlayback")
                 player.get_by_role("button", name="X", exact=True).click()
                 player.get_by_label("Plane position").fill("0")
                 player.get_by_role("button", name="Play", exact=True).click()
                 page.wait_for_function("scene.slicePlanes[0] > 0")
                 player.get_by_role("button", name="Pause", exact=True).click()
-            else:
+            elif label != "Clip":
                 assert page.locator("#slicePlayback").is_hidden()
             frames.add(page.locator("#volume").screenshot())
-        assert len(frames) == 4
+        assert len(frames) == 5
         page.evaluate("delete window.originalField")
         legend.locator(".scale-range").dblclick()
         assert page.evaluate("scene.range") is None
@@ -315,19 +333,8 @@ try:
         assert page.get_by_role("checkbox", name="Inclusion 1").is_checked()
         assert page.get_by_role("checkbox", name="Inclusion 2").is_checked()
         page.keyboard.press("Escape")
-        page.locator("#dashboard nav").get_by_text("Section", exact=True).click()
-        page.select_option('[aria-label="Section plane"]', label="XZ")
-        page.wait_for_function(
-            """() => {
-                const shapes = document.getElementById("profile")?.layout?.shapes ?? [];
-                return ["circle", "rect"].every(type => shapes.some(shape => shape.type === type));
-            }"""
-        )
-        assert page.evaluate("""() => {
-            const {x, y, z} = document.getElementById("profile").data[0];
-            const [nx, ny, nz] = current.result.grid.shape;
-            return x.length > nx && y.length > nz && z.every(row => row.every(Number.isFinite));
-        }""")
+        page.locator("#dashboard nav").get_by_text("Energy", exact=True).click()
+        assert page.get_by_role("button", name="Collapse results", exact=True).is_visible()
         assert not errors, errors
         print(page.locator("#statusbar").inner_text())
         for warning in page.locator(".resultChecks .warning").all_text_contents():
@@ -397,7 +404,7 @@ try:
         page.keyboard.press("Enter")
         page.click("#run")
         page.wait_for_selector("#state:text-is('Solved')", timeout=95000)
-        page.wait_for_selector(".analysisHeader button:has-text('Convergence')")
+        page.locator(".analysisHeader").get_by_text("Convergence", exact=True).click()
         assert page.evaluate("current.result.convergence.cells.length") == 3
         page.locator(".analysisTools").get_by_text("Power", exact=True).click()
         page.locator(".analysisHeader").get_by_text("Matrix", exact=True).click()

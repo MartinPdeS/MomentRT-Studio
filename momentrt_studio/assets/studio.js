@@ -310,6 +310,7 @@ function openProject(input, plans = [], background = false) {
     state: "Ready",
     edits: new ScientificStudio.EditHistory(60),
     panel: "Energy",
+    collapsed: true,
   };
   tabs.push(tab);
   if(background)return tab;
@@ -360,6 +361,8 @@ function inspectSamplePart(type, index) {
   }
   scene.draw();
 }
+ScientificStudio.mountScientificViewport($("viewportRoot"),$("views"),[$("isoBox"),$("comparisonTools"),$("flowTools")],
+  axis=>scene.reset({X:"right",Y:"back",Z:"top",Iso:"iso"}[axis]));
 const scene = new Workbench(
   $("scene"),
   (type, index) => {
@@ -678,23 +681,12 @@ function render() {
   const fluence = current.view === "solve";
   const scalar = !$("outputs").hidden && (fluence || ["adjoint", "banana"].includes(current.view));
   $("displayTools").hidden = !scalar;
-  const mode = fluence ? model.view : "volume";
-  const activeMode = mode === "volume" && current.surfaces?.[current.view] ? "single" : mode;
-  ScientificStudio.mountResultTools(resultsBar, $("plotHeading"), scalar ? [
-    ["volume", "Volume", "View the field throughout the volume."],
-    ["single", "Single isosurface", "Inspect one threshold and adjust its value."],
-    ...(fluence ? [
-      ["isosurfaces", "Isosurfaces", "Compare several fluence levels."],
-      ["slices", "Slices", "Inspect three central slices of the fluence field."],
-    ] : []),
-  ].map(([key,label,help])=>({label,help,active:key===activeMode,run:()=>showFieldView(key)})) : []);
+  syncFieldTools(current,scalar || current.view==="flux");
   if (scalar) {
     $("contrast").hidden = !model.spheres.length;
     $("layerEffect").hidden = model.sample === "Uniform";
     for (const control of document.querySelectorAll("[data-effect]"))
       control.setAttribute("aria-pressed", String(result.effect === control.dataset.effect));
-    $("isoBox").hidden = activeMode !== "single";
-    $("sliceBox").hidden = activeMode !== "slices";
     $("isoValue").value = current.thresholds?.[current.view] ?? "";
   }
   $("heading").parentElement.hidden = true;
@@ -1416,7 +1408,6 @@ function dashboard() {
     "Depth",
     "Line",
     "Radial",
-    ...(["solve", "banana", "adjoint"].includes(current.view) ? ["Section"] : []),
   ])
     button(
       nav,
@@ -1537,7 +1528,6 @@ async function display(view) {
   const tab = current,
     plots = tab.plots;
   tab.view = view;
-  tab.iso = !!tab.surfaces?.[view];
   tab.threshold = tab.thresholds?.[view] ?? null;
   scene.stopSlices();
   scene.unpair();
@@ -1554,7 +1544,6 @@ async function display(view) {
   const custom = sensitivity || view === "system" || view === "flux" || view === "solve";
   $("camera").hidden = $("stage").hidden = !custom;
   $("plot").hidden = custom;
-  $("colorTools").hidden = !custom || !(sensitivity || view === "solve");
   if (custom) {
     try {
       if (!(tab.model.width > 0 && tab.model.depth > 0)) throw Error("Enter positive sample dimensions.");
@@ -1660,6 +1649,12 @@ async function display(view) {
           field = { ...field, values, nodal: null, unit: relative ? "%" : field.unit, effect: true, signed: true, nodalMinimum: 0 };
         }
       }
+      if (field || view==="flux") {
+        const renderer=await import("/studio-renderer.js");
+        if(!active())return;
+        scene.GridRenderer=renderer.GridRenderer;
+        scene.traceStreamline=renderer.traceStreamline;
+      }
       scene.show(tab, field);
       if (field) dashboard();
       return;
@@ -1670,7 +1665,6 @@ async function display(view) {
         return;
       }
       notify(error.message + " Using Plotly.");
-      $("colorTools").hidden = true;
       $("camera").hidden = $("stage").hidden = true;
       $("plot").hidden = false;
     }
@@ -1981,30 +1975,55 @@ for (const control of document.querySelectorAll("[data-effect]"))
     const tab = current;
     tab.comparison = null;
     tab.result.effect = tab.result.effect === control.dataset.effect ? false : control.dataset.effect;
-    if (tab.result.effect) {
-      (tab.surfaces ??= {})[tab.view] = false;
-    }
     render();
     display(tab.view);
   };
-function showFieldView(mode) {
-  const tab = current;
-  (tab.surfaces ??= {})[tab.view] = mode === "single";
-  if (tab.view === "solve") {
-    const preference = mode === "single" ? "volume" : mode;
-    if (tab.model.view !== preference) {
-      tab.model.view = preference;
-      tab.dirty = true;
-    }
+
+function syncFieldTools(tab,scalar) {
+  const host=$("renderModes"), heading=$("plotHeading");
+  $("isoBox").hidden=true;
+  if(!scalar) {
+    ScientificStudio.mountFieldControls(host,heading,null);
+    return;
   }
-  render();
-  if (scene.tab === tab && scene.fieldView === tab.view && scene.field && !$("stage").hidden) {
-    // Keep the loaded grid, camera, comparison and user-adjusted color limits.
-    tab.iso = mode === "single";
-    scene.draw();
-  } else display(tab.view);
+  // Old projects store a rendering preference for fluence in the model.
+  // Keep view-only choices out of the transport solver request.
+  const flux=tab.view==="flux";
+  const legacy=tab.view==="solve"?tab.model.view:"volume";
+  const plots=tab.fieldPlots??={};
+  const plot=plots[tab.view]??={
+    view:legacy==="slices"?"Slice":legacy==="isosurfaces"?"Isosurface":"Volume",
+    palette:"Auto",mapping:"asinh",cross:true,nestedLevels:legacy==="isosurfaces",
+  };
+  const ready=scene.tab===tab && scene.fieldView===tab.view && scene.field;
+  const log=!flux && !!ready && scene.logAvailable;
+  if(ready && !log && plot.mapping==="log")plot.mapping="asinh";
+  $("isoBox").hidden=!ready || flux || plot.view!=="Isosurface";
+  ScientificStudio.mountFieldControls(host,heading,{
+    view:flux?$("flowMode").value:plot.view,appearance:plot,capabilities:{log,vectors:!!tab.result?.flux && (flux || tab.view==="solve" && !tab.comparison && !tab.result.effect),asinh:true,signed:!!ready?.signed,contours:true,oblique:true,planeOffset:true},
+    select:view=>{
+      if(view==="Streamlines"){
+        $("flowMode").value=view;
+        if(!flux)select("Results",0,true,"flux");
+        else $("flowMode").dispatchEvent(new Event("input",{bubbles:true}));
+        return;
+      }
+      if(flux){
+        (tab.fieldPlots.solve??={palette:"Auto",mapping:"asinh",cross:true}).view=view;
+        select("Results",0,true,"solve");
+        return;
+      }
+      plot.view=view;
+      syncFieldTools(tab,true);
+      if(ready || flux)scene.draw();
+    },
+    change:patch=>{
+      Object.assign(plot,patch);
+      syncFieldTools(tab,true);
+      if(ready || flux)scene.draw();
+    },
+  });
 }
-$("threePlanes").oninput = () => scene.draw();
 $("isoValue").oninput = () => {
   const value = $("isoValue").value.trim() ? Number($("isoValue").value) : NaN;
   current.threshold = Number.isFinite(value) ? value : null;

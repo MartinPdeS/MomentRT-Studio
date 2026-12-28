@@ -389,7 +389,7 @@ holding its volume fixed. Compare **Shallow patch** with **Deep patch** to
 move the same absorber from 0.65 to 2.1 mm depth. Check convergence before
 attributing small differences to the changes in geometry.
 
-* In **Split barrier**, set **Section** to XY at 1 mm to inspect the gap.
+* In **Split barrier**, choose **Slice** and set Z to 1 mm to inspect the gap.
 * In **Two contrasts**, select the XZ plane at Y = 0 to see both the
   absorbing sphere and the scattering block.
 * In **Layered target**, view the block below the upper layer from **Y**.
@@ -450,14 +450,16 @@ cannot establish convergence.
 Inspecting results
 ~~~~~~~~~~~~~~~~~~
 
-Choose **Fluence** under **Results** and use the selector above the scene
-to switch between **Volume**, **Single isosurface**, **Isosurfaces** and
-**Slices** without another solve. The four WebGL views share the camera,
-color limits, palette and geometry overlays. **Isosurfaces** shows eight
-translucent levels equally spaced on the selected color scale. **Slices**
-shows the three central display grid planes. Volume and single isosurface
-are also available for the
-adjoint and absorption sensitivity. Set the single threshold in **Plot settings** in the legend units, or leave it blank for the scale midpoint.
+Choose **Fluence** under **Results**. Use **Surface** to inspect the outer
+faces, **Slice** to sample interior planes or **Clip** to expose the inside
+of the block. **Isosurface** places a level slider below the color scale. Drag it to
+sweep the active scale, enter a value in field units or clear the value
+to restore the scale midpoint. Enable
+**Three levels** to compare contours. **Volume** combines samples along
+the viewing ray. Switching views keeps the solution and camera.
+In **Plot settings**, choose a palette and scale, or enable **Oblique plane**
+to define a cut by its normal and offset. When flux data are available,
+**Streamlines** switches to the vector field without another solve.
 
 The default volume uses WebGL 2 with floating-point linear texture
 filtering. **Display step** sets the maximum spacing of a separate grid
@@ -467,8 +469,9 @@ this grid. The renderer uses trilinear filtering between samples. The
 default asinh scale maps each value F to asinh(100 F / max(abs(F)))
 before color normalization, retaining the sign of negative values.
 Linear scaling is available for all fields. Log scaling requires
-strictly positive values. Hover over the top surface to inspect the nearest
-display sample at z = 0. The Plotly fallback uses linear scaling. The Flux view shares the camera and depth convention of the volume.
+strictly positive values. Hover over a surface, slice or clip to inspect the interpolated
+display value at the visible point. Volume and isosurface readouts
+refer to the sample face at z = 0. The Plotly fallback uses linear scaling. The Flux view shares the camera and depth convention of the volume.
 Select **Y** to put the contact face at the top and positive depth
 downward. Select a source under **Region** to restrict arrows to a band
 around its y coordinate. Other sources remain active.
@@ -600,12 +603,12 @@ rectangular array. Inspect positions and overlaps before solving.
 
 Click **X**, **Y** or **Z** in the floating toolbar to align the camera. In a
 volume result, drag the handles on the bottom histogram or click either
-limit to enter a value. Double-click the color ramp to reset. In **Slices**,
+limit to enter a value. Double-click the color ramp to reset. In **Slice**,
 choose X, Y or Z and play or step through the sampled planes. The position
 is in millimetres. Clear **Three planes** to isolate the active slice.
 Signed differences use a symmetric
-scale with zero centered. The palette menu uses five color stops per ramp.
-**Single isosurface** shows the first crossing of a threshold along each viewing
+scale with zero centered. Use the same palette and limits to compare runs.
+**Isosurface** shows the first crossing of a threshold along each viewing
 ray, in the legend units. Open **Plot settings** at the right of the toolbar and use **Scale** and **Palette** to adjust the colors. The mesh overlay uses the preview edges.
 
 In **Flux**, **Streamlines** estimates directions by inverse-distance
@@ -638,14 +641,14 @@ emitters. **Cancel matrix** interrupts the calculation. Each cell reports collec
 or the percentage of that row's injected power. Select a cell to highlight
 its detector. **Matrix CSV** includes both units.
 
-**Section** displays an XY, XZ or YZ plane. For tetrahedral models,
+Open a layer or inclusion comparison and click its linked name to inspect an XY, XZ or YZ section. For tetrahedral models,
 Studio interpolates nodal values directly inside each intersected
 tetrahedron, including for layer and inclusion effects. The mesh and
 contact steps set the sampling density, capped at 481 points per axis.
 The 3D display step does not limit these sections. Finer sampling cannot
 recover features unresolved by the mesh. Differences between separate projects use their existing display grids.
 Its 3D outline and hover marker track the chosen plane in volume mode.
-The bottom panel groups power and detector measurements on the left
+The bottom panel starts collapsed. Click a tab to open it. It groups power and detector measurements on the left
 and field profiles on the right. **Energy** shows absolute power and
 the absorbed and escaping shares of injected power. Drag the divider to
 resize a chart. Each tab remembers its height within the open project.

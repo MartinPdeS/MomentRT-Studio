@@ -344,12 +344,8 @@ pre {
 button {
   flex-shrink: 0;
 }
-#stage {
-  min-height: 0;
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-}
+#viewportRoot {display:contents}
+#camera #cube .orientation-axes {width:100%;height:100%}
 #scene {
   position: relative;
   min-height: 0;
@@ -384,9 +380,7 @@ button {
   height: 28px;
 }
 #comparisonTools label {display:flex;align-items:center;margin:0;gap:5px}
-#colorTools {display:grid;gap:8px;margin:10px 0}
-#colorTools label, #isoBox {display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;margin:0}
-#colorTools select {width:56%;background:var(--raised);padding-inline:8px;height:28px;font-size:12px}
+#isoBox[hidden] {display:none}
 #comparisonTools select {
   width: auto;
   height: 28px;
@@ -878,14 +872,6 @@ summary {
     padding: 0 5px;
   }
 }
-#cube line {
-  stroke: transparent;
-  stroke-width: 4;
-}
-#cube line:hover {
-  stroke: var(--blue);
-}
-
 #studyControls .tools {
   gap: 4px;
 }
@@ -1745,10 +1731,6 @@ button {
 #fields .coordinates .quantity input {
   padding-right: 2px;
 }
-#isoBox input {
-  width: 75px;
-  height: 26px;
-}
 #fields.meshEditor details {
   padding: 10px 0 0;
   font-size: 12px;
@@ -2115,12 +2097,10 @@ select.compactChoice, select[hidden] + .shortChoices { display: none !important;
   width: 78px;
   height: 78px;
 }
-#cube text { font: 11px system-ui; }
-#meshViewport #cube,
 #stage #legend .live-scale {position:relative;inset:auto;overflow-x:auto}
 #slicePlayback:empty {display:none}
 
-#camera {--viewport-right:80px}
+#camera {--viewport-right:102px}
 #modelType svg {
   width: 15px;
   height: 15px;
@@ -2286,7 +2266,7 @@ header.studio-bar {height:auto;overflow:visible}
 #meshViewport,#viewport {background:var(--area)}
 #stage,#views:not([data-studio-stage=geometry]) {background:transparent}
 #viewport #viewportBar {display:contents}
-#camera #cube {width:63px;height:63px;top:13px;right:14px}
+#camera #cube {width:84px;height:84px;top:16px;right:12px}
 #viewport #activityDock {display:flex;position:absolute;left:12px;bottom:12px;right:auto;width:min(660px,calc(100% - 24px));height:245px;max-height:70%;z-index:9;pointer-events:auto;padding:0 14px 8px;border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px #0003;background:var(--area)}
 .studying #viewport>#activityDock:not([hidden]) {display:flex!important}
 #activityDock>.tools {margin:0 -14px;padding:4px 12px;background:var(--panel);border-radius:11px 11px 0 0}

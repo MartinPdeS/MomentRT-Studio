@@ -129,13 +129,17 @@
           <div class="spread" id="viewportBar">
             <div id="modelTools" class="studio-tool-dock" role="group" aria-label="Geometry tools" hidden></div>
 
-            <div class="studio-results-bar" id="renderModes" hidden></div>
             <div id="meshViews" hidden></div>
           </div>
-          <section id="stage">
+          <div id="viewportRoot"></div>
+          <div id="isoBox" hidden>
+            <span>Level</span><div id="isoSlider" style="display:contents"></div>
+            <input id="isoValue" type="text" inputmode="decimal" placeholder="Auto" aria-label="Isosurface threshold" />
+            <span id="isoUnit"></span>
+          </div>
             <div id="views">
               <div id="camera" role="group" aria-label="View controls">
-                <svg id="cube" viewBox="0 0 84 84" aria-label="Orientation axes"></svg>
+                <div id="cube" aria-label="Orientation axes"></div>
                 <div id="viewActions"></div>
               </div>
               <div id="scene">
@@ -148,8 +152,6 @@
               </div>
               <div id="probe"></div>
             </div>
-            <div id="legend" hidden></div>
-            <div id="slicePlayback"></div>
             <div id="comparisonTools" hidden></div>
             <div id="flowTools" hidden>
               <label
@@ -165,7 +167,6 @@
               >
               <span>Surface z = 0 · +z into sample</span>
             </div>
-          </section>
           <div id="meshViewport" hidden><span id="meshCaption"></span>
             <div id="meshSection" class="studio-mesh-section" hidden>
               <button data-normal="X">X</button><button data-normal="Y">Y</button><button data-normal="Z">Z</button>
@@ -311,27 +312,6 @@
       <div id="displayTools" hidden>
         <button id="contrast" data-effect="inclusions" hidden>Inclusion effect</button>
         <button id="layerEffect" data-effect="layers" hidden>Layer effect</button>
-        <label id="sliceBox" hidden><input type="checkbox" id="threePlanes" checked /> Three planes</label>
-        <label id="isoBox">Threshold<span class="quantity"><input id="isoValue" type="text" inputmode="decimal" placeholder="Auto" aria-label="Isosurface threshold" /><span id="isoUnit"></span></span></label>
-      </div>
-      <div id="colorTools" hidden>
-        <label
-          >Scale
-          <select id="colorScale" data-info="Scale">
-            <option value="asinh">Asinh</option>
-            <option value="linear">Linear</option>
-            <option value="log">Log</option>
-          </select></label
-        >
-        <label
-          >Palette<select id="palette">
-            <option>Marine</option>
-            <option>Viridis</option>
-            <option>Inferno</option>
-            <option>Turbo</option>
-            <option>Coolwarm</option>
-          </select></label
-        >
       </div>
       <div id="sceneMenu"></div>
     </section>
