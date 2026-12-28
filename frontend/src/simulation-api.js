@@ -4,7 +4,7 @@ async function evaluate(tab, action, detector, reference = false) {
   // overlays for every Fluence display, including projects saved on Slices.
   const project = physicalModel(tab.model);
   if (action === "solve" && !reference) project.view = "volume";
-  const stream = !!tab.controller && ["solve", "measure", "matrix", "sensitivity"].includes(action);
+  const stream = !!tab.controller && ["solve", "measure", "matrix", "sensitivity", "design"].includes(action);
   const response = await fetch("/evaluate", {
     method: "POST",
     headers: { "Content-Type": "application/json" },

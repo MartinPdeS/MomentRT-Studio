@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+- Explore eight editable flagship experiments with saved results, model-specific previews and reproducible synthetic targets.
+
+- Add the optical laboratory for mesh verification, spectra, photodiode readout, absorption reconstruction and synchronized field comparisons. Require MomentRT 0.20.x.
+- Explore bounded designs with Halton samples, inspect sampled Pareto trade-offs and check adjoints with central differences.
+
+- Optimize sensor designs within bounds using power, coupling and P1 tissue sensitivity objectives. Test placement uncertainty, constrain power and footprint, and export trials.
+- Fit fixed-mesh P1 background absorption using an adjoint derivative. Interpolate user-supplied spectra for uniform samples.
+
 ## [0.9.0] - 2026-12-28
 
 - Organize the editor around model, compute and analysis tools with collapsible inspector cards, floating camera controls and mesh presets.

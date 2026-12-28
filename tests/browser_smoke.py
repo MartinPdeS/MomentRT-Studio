@@ -334,6 +334,71 @@ try:
         page.locator("#gallery img").evaluate("img=>img.decode()")
         page.select_option("[aria-label='Preview plane']", "section")
         assert page.locator("#gallery canvas").count() == 1
+        page.fill("#findExperiment", "Contact sensor")
+        page.locator("#gallery .model").first.click()
+        page.locator("#sections").get_by_text("Lab", exact=True).click()
+        page.locator("#lab nav").get_by_text("Instrument").click()
+        page.click("#labControls .labRun")
+        page.wait_for_selector("#lab table")
+        assert "In range" in page.inner_text("#lab")
+        page.locator("#lab nav").get_by_text("Reconstruction").click()
+        page.fill("#labControls textarea", "38,0.01")
+        page.click("#labControls .labRun")
+        page.wait_for_selector("#lab table")
+        assert "Re-solved" in page.inner_text("#lab")
+        page.locator("#labControls").get_by_role("button", name="XZ bins").click()
+        page.click("#labControls .labRun")
+        page.wait_for_selector("#lab table")
+        assert "Underdetermined" in page.inner_text("#lab")
+        assert page.evaluate('document.querySelector("#lab .labChart").data[0].z.length') == 3
+        page.locator("#lab nav").get_by_text("Materials").click()
+        page.click("#labControls .labRun")
+        page.wait_for_selector("#lab .labChart")
+        page.locator("#sections").get_by_text("Studies", exact=True).click()
+        page.get_by_role("button", name="Optimization", exact=True).click()
+        assert not page.is_visible("#sampleTools")
+        page.uncheck("[data-variable=separation]")
+        page.check("[data-variable=absorption]")
+        page.select_option("#designGoal", "Match")
+        page.fill("#designTarget", "38")
+        page.press("#designTarget", "Tab")
+        page.click("#optimize")
+        page.wait_for_function("!current.study.running && current.study.rows.length > 0", timeout=95000)
+        assert page.evaluate("current.study.adjoint && current.study.rows.at(-1).loss < 0.00001")
+        assert page.locator("#pareto button").count()
+        page.locator("#pareto").get_by_text("Check gradient").click()
+        page.wait_for_function("current.study.rows.some(r=>r.verification?.includes('Central difference'))")
+        page.click("#keepPlan")
+        assert page.evaluate("current.plans.at(-1).kind === 'optimization'")
+        page.click("#openDesign")
+        assert page.evaluate("current.model.baseAbsorption > 0.02 && !current.result")
+        assert page.evaluate("""async () => {
+          const signal = new AbortController().signal;
+          const trials = [];
+          const plan = {variables:{radius:{low:0,high:10},separation:{low:0,high:1}},budget:100,tolerance:0.01};
+          await searchDesign(plan,{radius:5,separation:0},async x=>{
+            const loss = (x.radius-2.5)**2 + (x.separation-1)**2;
+            trials.push(loss);
+            return {valid:true,loss,violation:0};
+          },signal);
+          return trials.includes(0) && trials.length<=100;
+        }""")
+        page.click("#back")
+        page.click("#browseFlagships")
+        assert page.locator("#gallery .model").count() == 8
+        for index in range(8):
+            page.locator("#gallery .model").nth(index).click()
+            assert page.evaluate("current.feature.name === current.model.name")
+            if page.evaluate("current.group === 'Lab'"):
+                assert page.is_visible("#lab .caseGuide")
+                assert page.evaluate("current.lab.data[current.lab.page].saved")
+                if index == 0:
+                    page.click("#labControls .labRun")
+                    page.wait_for_function("!current.labController", timeout=95000)
+                    assert page.evaluate("Math.abs(current.lab.data.Reconstruction.fit.changes[2] - 0.003) < 0.00005")
+            else:
+                assert page.evaluate("current.study.rows.length && !current.study.running")
+            page.click("#back")
         assert not errors, errors
         browser.close()
 finally:

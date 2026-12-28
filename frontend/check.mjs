@@ -75,3 +75,32 @@ for (const { model, preview } of library) {
   assert.notEqual(capture.geometry, capture.solution);
   for (const key of ["geometry", "solution"]) assert.ok(capture[key].startsWith("data:image/webp;base64,"));
 }
+
+const flagshipCases = JSON.parse(new Script(
+  readFileSync(new URL("flagships.js", source), "utf8") + ";JSON.stringify(flagshipCases)",
+).runInNewContext());
+assert.equal(new Set(flagshipCases.map(c => c.name)).size, 8);
+for (const example of flagshipCases) {
+  const { model, result, page, view, settings } = example;
+  assert.equal(model.name, example.name);
+  assert.ok(example.engine && example.guide && example.hint);
+  assert.ok(!result.error);
+  if (view === "solution")
+    assert.deepEqual({ ...model, name: example.base }, captures[example.base].model);
+  if (page === "Reconstruction") {
+    assert.equal(result.fit.rank, result.fit.changes.length);
+    assert.ok(result.fit.converged && !result.failed.length);
+    assert.equal(settings.powers.split("\n").length, model.detectors.length);
+    assert.ok(example.truth);
+  } else if (page === "Optimization") {
+    assert.ok(result.length <= settings.budget && result.some(row => row.valid && !row.violation));
+    if (view === "gradient") assert.ok(result.some(row => row.loss < 1e-5 && Number.isFinite(row.gradient)));
+  } else if (page === "Accuracy") {
+    assert.equal(result.pass, false);
+    assert.ok(result.angular.length && result.levels.length === settings.passes);
+  } else if (page === "Instrument") {
+    assert.equal(result.rows.length, model.detectors.length);
+  } else {
+    assert.equal(result.selected[0], settings.nm);
+  }
+}

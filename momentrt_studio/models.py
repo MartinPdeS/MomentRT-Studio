@@ -59,6 +59,7 @@ class ProjectSettings:
             "mesh",
             "validate",
             "measure",
+            "design",
             "matrix",
             "solve",
             "sensitivity",

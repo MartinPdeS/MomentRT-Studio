@@ -156,6 +156,19 @@ function renderStudy() {
     mapDetector: "D1",
     rows: [],
   });
+  const optimizing=study.kind==="optimization";
+  $("studyKind").value=optimizing?"optimization":"sweep";
+  $("studyKind").disabled=!!study.running;
+  showChoices($("studyKind"));
+  $("studyControls").classList.toggle("optimizing",optimizing);
+  $("study").classList.toggle("optimizing",optimizing);
+  $("designBoard").hidden=$("designForm").hidden=!optimizing;
+  $("heading").textContent=optimizing?"Optimization":"Parameter study";
+  if(optimizing){
+    renderPlan(study);
+    renderOptimization(study);
+    return;
+  }
   const { key, secondKey, rows, metric, running } = study;
   $("studyTargets").replaceChildren();
   for (const [type, parameters] of Object.entries({
@@ -447,6 +460,12 @@ $("stopStudy").onclick = () => {
   renderStudy();
 };
 $("saveSweep").onclick = () => {
+  if(current.study.kind==="optimization"){
+    try{
+      download("optimization.json",JSON.stringify({momentrt:3,model:current.model,study:studyDefinition(current.study)},null,2),"application/json");
+    }catch(error){notify(error.message)}
+    return;
+  }
   const { resume, controller, samples, ...study } = current.study;
   download("study.json", JSON.stringify({ momentrt: 3, model: current.model, study }), "application/json");
 };
@@ -458,6 +477,14 @@ $("sweepFile").onchange = async () => {
   try {
     if (file.size > 8000000) throw Error();
     const { study: s, model } = JSON.parse(await file.text());
+    if(s.kind==="optimization"){
+      const plan=studyDefinition(s);
+      const previous=current;
+      importText(JSON.stringify({model,momentrt:3}));
+      if(current===previous) throw Error();
+      current.study={...plan,rows:[]};
+      select("Studies");return;
+    }
     for (const type of Object.keys(types))
       if (s[type] != null && (!Number.isInteger(s[type]) || s[type] < 0 || s[type] >= model[type].length))
         throw Error();
@@ -657,6 +684,7 @@ for (const format of ["png", "svg"]) $("study" + format.toUpperCase()).onclick =
 
 // Only definitions travel with a model. Run data stays in its own study file.
 function studyDefinition(s) {
+  if(s?.kind==="optimization")return designDefinition(s);
   if (!s || !Object.hasOwn(studyDefaults,s.key) ||
       (s.secondKey && (!Object.hasOwn(studyDefaults,s.secondKey)||s.key===s.secondKey)) ||
       !["power","coupling"].includes(s.metric)) throw Error("Invalid study axes");
@@ -690,12 +718,13 @@ function renderPlan(s) {
   $("planList").replaceChildren();
   for(const [i,p] of current.plans.entries()){
     const item=document.createElement("div");
-    button(item,p.title,()=>{current.study={...p,rows:[]};renderStudy()}).disabled=!!s.running;
+    button(item,p.title,()=>{current.study={...structuredClone(p),rows:[]};renderStudy()}).disabled=!!s.running;
     const remove=button(item,"×",()=>{current.plans.splice(i,1);current.dirty=true;render()});
     remove.disabled=!!s.running;
     remove.title="Remove "+p.title;
     $("planList").append(item);
   }
+  if(s.kind==="optimization")return;
   try{
     const x=sweepAxis(s.key,s.series,s.spacing);
     const y=s.secondKey?sweepAxis(s.secondKey,s.seriesB,s.spacingB):[null];

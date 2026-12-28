@@ -894,7 +894,7 @@ function updateActivity() {
   if (!current) return;
   const { dock, study, model, result } = current;
   const report = current.lastReport ?? result;
-  const selected = current.group === "Studies" ? study?.rows?.[study.selected ?? 0] : null;
+  const selected = current.group === "Studies" ? study?.rows?.[study.selected ?? study.inspected ?? 0] : null;
   const warnings = resultWarnings(selected?.report ?? report?.report);
   const issue = !!current.lastError || report?.valid === false || selected?.valid === false;
   $("diagnostics").textContent = "Diagnostics" + (warnings.length ? " · " + warnings.length : issue ? " !" : "");
@@ -936,7 +936,7 @@ function updateActivity() {
     const metrics = selected ?? result;
     for (const value of [
       model.solver + " · " + model.sample,
-      selected && "Sample " + ((study.selected ?? 0) + 1),
+      selected && "Sample " + ((study.selected ?? study.inspected ?? 0) + 1),
       metrics?.compute,
       metrics?.solveSeconds != null && metrics.solveSeconds.toFixed(3) + " s",
       metrics?.linearResidual != null && "Linear residual " + metrics.linearResidual.toExponential(2),

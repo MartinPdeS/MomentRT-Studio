@@ -3333,3 +3333,74 @@ header .brand {padding:0 15px 0 0;border-right:1px solid var(--line);border-radi
 #fields.meshEditor .settingsCard [data-setting=contactStep] {grid-template-columns:minmax(65px,1fr) minmax(152px,61%)}
 #fields.meshEditor .settingsCard .localSizing {gap:2px}
 #fields.meshEditor .settingsCard .localSizing button {width:23px}
+
+#studyControls.optimizing>details,#studyControls.optimizing>details+.tools,
+#study.optimizing>:not(.spread,#designBoard),#study.optimizing>.spread :is(#playStudy,#studySVG,#studyPNG,#studyCSV) {display:none!important}
+#designForm {margin-top:12px}
+#designForm details.settingsCard {margin-bottom:10px;padding:0 10px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+#designForm details:not([open]) {padding-bottom:0}
+#designForm label {grid-template-columns:46% minmax(0,1fr);margin:8px 0}
+#designForm #designMetric {font-size:12px}
+#designForm small {display:block;line-height:1.55;margin-top:8px}
+#variableRows>div {display:grid;grid-template-columns:1fr 1fr;gap:3px 8px}
+#variableRows>div>label {display:flex;align-items:center;gap:7px;grid-column:1/-1}
+#variableRows input[type=checkbox] {width:15px;height:15px;accent-color:var(--blue)}
+#variableRows input[type=number] {height:29px;min-width:0}
+#designStatus {color:var(--blue)}
+#designGrid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}
+#designGrid section {background:var(--panel);padding:16px;border:1px solid var(--line);border-radius:10px}
+#designTrace,#designImage {display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:180px;color:var(--mute);font-size:12px;margin-top:10px}
+#designImage canvas,#designTrace svg {width:100%;height:auto;max-height:240px;object-fit:contain}
+#designTable {overflow:auto;max-height:350px}
+#designTable table {width:100%;white-space:nowrap;font-variant-numeric:tabular-nums}
+#designTable th {position:sticky;top:0;background:var(--raised);z-index:1}
+#designNotice {white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}
+@media(max-width:980px){#designGrid{grid-template-columns:1fr}}
+#study.optimizing #sampleTools {display:none!important}
+#variableRows>div>label.bound {display:flex;flex-direction:column;align-items:flex-start;grid-column:auto;gap:4px;margin:2px 0 7px;font-size:11px;color:var(--mute)}
+#variableRows .bound input {color:var(--ink)}
+#designForm #optimize {background:var(--blue);color:var(--base);border:0}
+#designForm .tools {position:sticky;bottom:0;padding:9px 0;background:var(--panel)}
+#designMetricLabel {margin:9px 0;color:var(--mute)}
+#designForm label:has(#designMetric),#designForm label:has(.shortChoices) {grid-template-columns:1fr}
+#studyControls>label:has(#studyKind) {grid-template-columns:20% minmax(0,1fr)}
+#designForm :is(input,select) {height:29px;font-size:12px}
+#designForm input[type=checkbox] {height:15px}
+#designForm #spectrumBox label {grid-template-columns:1fr}
+#spectrum {width:100%;resize:vertical;background:var(--base);color:var(--ink);border:1px solid var(--line);border-radius:5px;padding:8px}
+
+.labOpen #viewport > :not(#lab,#activityDock,.grip,#inspectorToggle) {display:none!important}
+#lab {position:absolute;inset:0;overflow:auto;padding:16px clamp(14px,3vw,50px) 65px;background:var(--area);color:var(--ink)}
+#lab nav,#lab .labTools,#pareto {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#lab nav {padding:0 40px 12px 0;border-bottom:1px solid var(--line)}
+#lab nav button[aria-pressed=true],#labControls .labRun {background:var(--blue);color:#14181b}
+#lab h2 {font-size:20px;margin:22px 0 8px}
+#lab p,#labControls p {line-height:1.55;color:var(--mute);max-width:79ch;white-space:pre-line}
+#lab .labWarn {color:#eb9357}
+#lab .labPass {color:#45bb9e}
+#lab .labFrame {overflow:auto;margin:14px 0;border:1px solid var(--line);border-radius:9px}
+#lab table {border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;background:var(--panel)}
+#lab :is(td,th) {padding:9px 12px;white-space:nowrap;word-break:normal;text-align:right;border-bottom:1px solid var(--line)}
+#lab :is(td,th):first-child {text-align:left}
+#lab th {color:var(--mute);font-weight:500}
+#labControls label {display:flex;align-items:center;justify-content:space-between;margin:9px 0;gap:6px}
+#labControls :is(select,input){width:49%;min-width:0}
+#labControls textarea {width:100%;height:100px;border-radius:6px;border:1px solid var(--line);background:var(--area);color:inherit;padding:8px;font:12px monospace}
+#labControls button {width:100%;margin-top:10px}
+#labControls .labRun {font-weight:600;height:34px}
+#lab .labChart {height:clamp(280px,41vh,520px);border:1px solid var(--line);border-radius:10px;margin:14px 0;background:var(--panel)}
+#lab .labChart.large {height:clamp(400px,59vh,820px)}
+#pareto {max-height:92px;overflow:auto}
+#pareto button {font-size:11px}
+#labControls {padding:8px 13px 15px}
+#labControls .shortChoices {width:auto;min-width:60%}
+#labControls .shortChoices button {width:auto;white-space:nowrap;margin:0}
+#labControls select:not(.compactChoice) {max-width:60%;width:auto}
+#lab a {color:var(--blue)}
+#gallery.flagshipGrid {grid-template-columns:repeat(auto-fit,minmax(min(310px,100%),1fr));align-items:stretch}
+#gallery.flagshipGrid .model {padding-bottom:14px}
+#gallery.flagshipGrid .model :is(canvas,img) {width:100%;height:auto;aspect-ratio:1.9;object-fit:contain;background:radial-gradient(ellipse at center,#1d304d,#0a1220 85%);padding:0}
+#gallery.flagshipGrid .benchmark {color:var(--ink);font-variant-numeric:tabular-nums;margin-top:auto;padding-top:8px}
+#lab .caseGuide {background:var(--panel);padding:14px 18px;border-left:3px solid var(--blue);border-radius:8px;margin:14px 0}
+#lab .caseGuide p {margin:6px 0}
+#browseFlagships {color:var(--blue)}

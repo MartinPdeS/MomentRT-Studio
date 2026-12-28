@@ -18,10 +18,13 @@
     <script defer src="/gallery-data.js"></script>
     <script defer src="/gallery-runs.js"></script>
     <script defer src="/gallery-views.js"></script>
+    <script defer src="/flagships.js"></script>
     <script defer src="/gallery.js"></script>
     <script defer src="/studio.js"></script>
     <script defer src="/studies.js"></script>
     <script defer src="/analysis.js"></script>
+    <script defer src="/lab.js"></script>
+    <script defer src="/optimization.js"></script>
     <script defer src="/controls.js"></script>
   </head>
   <body>
@@ -58,7 +61,7 @@
           <button class="new"><span>New 3D model</span><small>Build a light transport model</small></button>
           <button id="browseStudies"><span>Browse studies</span><small>Compare optical designs</small></button>
           <button id="browseChecks"><span>Numerical checks</span><small>Review reference solutions</small></button>
-          <div><button class="open" data-i="folder">Open project</button><button id="resume" hidden data-i="box">Return to editor</button><button id="favorites" data-i="clock">Favorites</button></div>
+          <div><button id="browseFlagships" data-i="layers">Flagship examples</button><button class="open" data-i="folder">Open project</button><button id="resume" hidden data-i="box">Return to editor</button><button id="favorites" data-i="clock">Favorites</button></div>
         </div>
         <h4 id="savedHeading" data-i="clock" hidden>Saved in this browser</h4>
         <div id="copies"></div>
@@ -91,6 +94,7 @@
           >
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9 2h5v5M14 2 9 7M7 14H2V9M2 14l5-5" /></svg>
           </button>
+          <section id="lab" hidden></section>
           <section id="study" hidden>
             <div class="spread">
               <h2 id="studyName">Detector response</h2>
@@ -100,6 +104,18 @@
                 ><button id="playStudy" hidden>Play</button><button id="studySVG" hidden>SVG</button
                 ><button id="studyPNG" hidden>PNG</button><button id="studyCSV" disabled>Export CSV</button>
               </div>
+            </div>
+            <div id="designBoard" hidden>
+              <div class="spread"><div id="designStatus" role="status"></div><button id="designExport">Export trials CSV</button></div>
+              <div id="designMetricLabel"></div>
+              <div id="designGrid">
+                <section><strong id="designCaption">Sensor layout</strong><div id="designImage"></div></section>
+                <section><strong id="traceTitle">Best feasible response</strong><div id="designTrace"></div></section>
+              </div>
+              <div class="spread"><strong id="designResult"></strong><button id="openDesign" disabled>Open best design</button></div>
+              <div id="pareto"></div>
+              <p id="designNotice"></p>
+              <div id="designTable"></div>
             </div>
             <p id="progress" role="status"></p>
             <div id="planSummary"></div>
@@ -238,11 +254,44 @@
         <div id="modelTree" popover></div>
           <details id="fieldCard" class="settingsCard" open hidden><summary>Field display</summary>
           <div id="outputs" hidden></div></details>
+          <div id="labControls" hidden></div>
           <div id="fields"></div>
             <div id="studyControls" hidden>
+              <label>Type<select id="studyKind"><option value="sweep">Sweep</option><option value="optimization">Optimization</option></select></label>
               <label>Name<input id="planTitle" maxlength="60" placeholder="Detector response" /></label>
               <div class="tools"><button id="keepPlan">Keep in project</button><button id="freshPlan">New study</button></div>
               <div id="planList"></div>
+              <form id="designForm" hidden>
+                <details class="settingsCard" open><summary>Objective</summary>
+                  <label>Detector<select id="designDetector"></select></label>
+                  <label>Response<select id="designMetric">
+                    <option value="power">Collected power (µW)</option><option value="coupling">Coupling (%)</option>
+                    <option value="dermis">Dermal sensitivity (mm)</option><option value="selectivity">Dermis − weighted epidermis</option>
+                  </select></label>
+                  <label>Goal<select id="designGoal"><option>Maximize</option><option>Minimize</option><option>Match</option></select></label>
+                  <label id="designTargetLabel">Target<input id="designTarget" type="number" step="any" required></label>
+                  <label id="penaltyLabel">Epidermis weight<input id="designPenalty" type="number" min="0" step="any" required></label>
+                </details>
+                <details class="settingsCard" open><summary>Design variables</summary>
+                  <div id="variableRows"></div>
+                  <div id="spectrumBox" hidden><label>Optical spectrum<textarea id="spectrum" rows="4" maxlength="1600" placeholder="nm, μa, μs′"></textarea></label>
+                  <small>Enter one row per wavelength in nm, μa and μs′ in mm⁻¹. Use decimal points. Studio interpolates linearly within your data.</small></div>
+                  <small id="designMethod"></small>
+                </details>
+                <details class="settingsCard" open><summary>Constraints &amp; robustness</summary>
+                  <label>Min. power (µW)<input id="minSignal" type="number" step="any" min="0" required></label>
+                  <label>Max. span (mm)<input id="maxSpan" type="number" step="any" min="0" required></label>
+                  <label>Placement ± (mm)<input id="positionError" type="number" step="any" min="0" required></label>
+                  <small>Test nominal and both offsets along the source–detector axis. Span includes all apertures.</small>
+                </details>
+                <details class="settingsCard" open><summary>Search limits</summary>
+                  <label>Search<select id="designSearch"><option>Local</option><option>Explore then refine</option></select></label>
+                  <label>Design budget<input id="designBudget" type="number" min="3" max="144" required></label>
+                  <label>Step limit (%)<input id="designTolerance" type="number" step="any" min="0.001" max="20" required></label>
+                  <small id="designCost"></small>
+                </details>
+                <div class="tools"><button id="optimize" class="primary" type="submit">Optimize</button><button type="button" id="cancelDesign">Stop</button></div>
+              </form>
               <details open><summary>Parameters</summary>
               <div id="studyTargets"></div>
               <label

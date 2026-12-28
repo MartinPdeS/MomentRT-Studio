@@ -131,6 +131,7 @@ const groups = {
     ["solver", "reflectance", "compute", "workers"],
     "Uniform Robin faces. Effective diffuse reflectance applies to all six faces. SP3 and P3 require zero reflectance.",
   ],
+  Lab: ["layers", [], "Accuracy, materials, instruments, reconstruction and field comparison"],
   Studies: ["chart", [], ""],
   Results: ["book", [], "Validate the configuration or run a simulation to inspect diagnostics."],
 };
@@ -182,7 +183,7 @@ function notify(text) {
 }
 $("actions").insertBefore($("theme"),$("undo"));
 $("examples").onclick=()=>home(true);
-for(const [id,mode] of [["browseStudies","Studies"],["browseChecks","Checks"],["favorites","Favorites"]]){
+for(const [id,mode] of [["browseFlagships","Flagships"],["browseStudies","Studies"],["browseChecks","Checks"],["favorites","Favorites"]]){
   $(id).onclick=()=>{libraryMode=mode;$("findExperiment").value="";gallery("All");$("libraryModes").scrollIntoView({block:"nearest"})};
 }
 for(const btn of document.querySelectorAll("[data-camera]")){
@@ -472,6 +473,7 @@ function renderTabs() {
     button(row, "×", () => {
       if (tab.dirty && !confirm("Close without saving changes?")) return;
       tab.controller?.abort();
+      tab.labController?.abort();
       tab.study?.controller?.abort();
       tab.result?.matrixController?.abort();
       tab.study?.resume?.();
@@ -521,7 +523,7 @@ function render() {
   }
   const sections = $("sections");
   sections.replaceChildren();
-  for (const key of ["Sample", "sources", "detectors", "spheres", "Mesh", "Solver", "Results", "Studies"]) {
+  for (const key of ["Sample", "sources", "detectors", "spheres", "Mesh", "Solver", "Results", "Studies", "Lab"]) {
     const waypoint={Sample:"Model",Mesh:"Compute",Results:"Analyze"}[key];
     if(waypoint){
       const label=document.createElement("small");
@@ -534,7 +536,7 @@ function render() {
       types[key] ? title + "s" : title,
       () => {
         const view = key === "Results" && result?.grid ? "solve" : "system";
-        select(key, key === type ? idx : 0, true, view);
+        select(key, key === type ? idx : 0, key !== "Lab", view);
       },
       title === group,
     );
@@ -562,7 +564,16 @@ function render() {
   const studying = group === "Studies";
   $("workspace").classList.toggle("studying", studying);
   $("study").hidden = $("studyControls").hidden = !studying;
-  $("fields").hidden = $("run").hidden = $("check").hidden = studying;
+  const labOpen = group === "Lab";
+  $("workspace").classList.toggle("labOpen", labOpen);
+  $("lab").hidden = $("labControls").hidden = !labOpen;
+  $("fields").hidden = $("run").hidden = $("check").hidden = studying || labOpen;
+  if (labOpen) {
+    $("heading").parentElement.hidden = false;
+    $("visibility").hidden = $("outputs").hidden = true;
+    renderLab();
+    return;
+  }
   if (studying) {
     $("heading").parentElement.hidden = false;
     $("heading").textContent = "Parameter study";
@@ -2352,7 +2363,7 @@ $("modelTree").addEventListener("beforetoggle",event=>{
     for(const [i,item] of items.entries()){
       button(group,item.title||item.label||types[key]+" "+(i+1),()=>{
         if(key==="Studies"&&current.study?.running)return notify("Stop the active study first.");
-        if(key==="Studies")current.study={...item,rows:[]};
+        if(key==="Studies")current.study={...structuredClone(item),rows:[]};
         tree.hidePopover();
         select(key,key==="Studies"?0:i);
       });

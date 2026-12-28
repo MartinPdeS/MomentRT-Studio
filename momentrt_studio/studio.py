@@ -8,6 +8,7 @@ import math
 import time
 import numpy as np
 import MomentRT
+from momentrt_studio.lab import readout, recover, spectrum
 from momentrt_studio.contacts import build_contacts
 from momentrt_studio.models import ProjectSettings
 from momentrt_studio.meshing import build_mesh
@@ -34,7 +35,7 @@ def evaluate(
         lie on the top face at z = 0. Mesh targets, contact distance
         and display spacing are in mm. Studio fits tetrahedra to the sample.
     action : str
-        Requested system, mesh, validation, measurement, source matrix, solve or sensitivity operation.
+        Requested system, mesh, validation, measurement, source matrix, solve, sensitivity or regional design operation.
     detector : str
         Detector name for P1 sensitivity, starting at D1.
     reference : bool or {"layers", "inclusions"}
@@ -58,6 +59,13 @@ def evaluate(
         Sensitivity returns a dimensionless adjoint and, for positive power, signed fractional
         absorption loss density in inverse square mm. A single resolution cannot establish convergence.
     """
+    if action == "spectrum":
+        return spectrum(settings=project)
+    lab = project.get("lab") if isinstance(project, dict) else None
+    if lab is not None:
+        project = {k: v for k, v in project.items() if k != "lab"}
+        if not isinstance(lab, dict):
+            raise ValueError("Invalid laboratory settings.")
     units = MomentRT.ureg
     solvers = {"P1": MomentRT.P1, "SP3": MomentRT.SP3, "P3": MomentRT.P3}
     settings = ProjectSettings.parse(project=project, action=action)
@@ -101,7 +109,7 @@ def evaluate(
     if reference is not False and reference not in ("layers", "inclusions"):
         raise ValueError("Unknown reference model.")
     if reference and action not in ("solve", "sensitivity"):
-        raise ValueError("Reference fields require a solve or sensitivity operation.")
+        raise ValueError("Reference fields require a solve, sensitivity or regional design operation.")
     # Mesh the full geometry in every case. The shallow copy retains the
     # immutable layer tuple before add_structures appends the inclusions.
     optical_medium = copy.copy(sample) if reference == "inclusions" else sample
@@ -153,7 +161,7 @@ def evaluate(
     mesh = build_mesh(settings=settings, project=project, disks=disks, detectors=detectors, sample=sample, reference=bool(reference))
     node_count = math.prod(mesh.shape)
     boundaries = MomentRT.Boundaries.uniform(condition=MomentRT.RobinBoundary(effective_reflectance=project["reflectance"]))
-    if action == "sensitivity":
+    if action in ("sensitivity", "design"):
         if model != "P1":
             raise ValueError("Detector sensitivities require P1.")
         if detector not in detectors:
@@ -161,7 +169,7 @@ def evaluate(
     if model == "P1":
         compute = project.get("compute", "cpu")
         linear_options = {} if compute == "direct" else dict(linear_solver="cg", backend=compute, precision="mixed" if compute == "metal" else "float64")
-        transport = MomentRT.P1(boundaries=boundaries, retain_adjoint=action == "sensitivity", workers=project.get("workers", 6), **linear_options)
+        transport = MomentRT.P1(boundaries=boundaries, retain_adjoint=action in ("sensitivity", "design"), workers=project.get("workers", 6), **linear_options)
     else:
         transport = solvers[model](boundaries=boundaries)
     simulation = MomentRT.Simulation(
@@ -173,7 +181,7 @@ def evaluate(
     )
     scan = None
     started = time.perf_counter()
-    if project.get("adapt") == "Detector" and model == "P1" and action in ("solve", "measure", "matrix", "sensitivity"):
+    if project.get("adapt") == "Detector" and model == "P1" and action in ("solve", "measure", "matrix", "sensitivity", "design"):
         target = project.get("targetError", 1)
         steps = project.get("maxPasses", 5)
         monitor = project.get("monitor", 1)
@@ -253,7 +261,7 @@ def evaluate(
         ]
         response["solveSeconds"] = time.perf_counter() - started
         return response
-    if action in ("measure", "solve", "sensitivity") and report.valid:
+    if action in ("measure", "solve", "sensitivity", "design") and report.valid:
         if progress:
             progress("Assembling and solving")
         if scan is None:
@@ -270,7 +278,7 @@ def evaluate(
             }
             response["compute"] = f"{result.diagnostics.get('backend', 'cpu').upper()} · {result.diagnostics.get('precision', 'float64')} · {result.diagnostics['method'].upper()}"
         response["readings"] = {key: item.collected_power.to("uW").magnitude for key, item in result.detectors.items()}
-        if action == "solve":
+        if action in ("solve", "measure", "design"):
             response["footprintErrors"] = {
                 name: float(abs((item.sampled_area / item.geometric_area).to("").magnitude - 1))
                 for name, item in result.detectors.items()
@@ -332,7 +340,18 @@ def evaluate(
             power=f"{result.detectors['D1'].collected_power.to('uW'):~.5gP}",
             energy={key: value.to("uW").magnitude for key, value in result.energy_balance.items()},
         )
-        if action == "measure":
+        if lab is not None and action == "measure":
+            response["instrument"] = readout(result=result, settings=lab)
+        if lab is not None and action == "design":
+            response["recovery"] = recover(result=result, settings=lab)
+        elif action == "design":
+            study = result.sensitivities()
+            index = list(study.sensitivities).index(detector)
+            coefficients = study.region_sensitivities().to("mm").magnitude[index]
+            response["lossLengths"] = dict(zip(study.region_names, coefficients.tolist(), strict=True))
+            response["adjointResidual"] = study.sensitivities[detector].linear_relative_residual
+        if action in ("measure", "design"):
+            response["negativeFluence"] = bool(np.min(result.fluence.values.magnitude) < 0)
             return response
 
         response.update(

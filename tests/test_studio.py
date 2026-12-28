@@ -488,3 +488,73 @@ def test_overlapping_negative_radiance():
             momentrt_studio.studio.evaluate(project=project, action="measure")
         signed.append(caught.value.power.to("uW").magnitude)
     assert np.all(np.diff(signed) < 0)
+
+
+def test_design_gradient_and_skin_selectivity() -> None:
+    """Check the signed absorption derivative of measured power on a fixed mesh."""
+    result = momentrt_studio.studio.evaluate(project=PROJECT, action="design")
+    assert result["adjointResidual"] < 1e-7
+    derivative = -result["readings"]["D1"] * result["lossLengths"]["Background"]
+    for step in (1e-4, 5e-5, 2.5e-5):
+        powers = [
+            momentrt_studio.studio.evaluate(project={**PROJECT, "baseAbsorption": PROJECT["baseAbsorption"] + sign * step}, action="measure")["readings"]["D1"]
+            for sign in (-1, 1)
+        ]
+        assert derivative == pytest.approx((powers[1] - powers[0]) / (2 * step), rel=5e-5)
+    skin = momentrt_studio.studio.evaluate(project={**PROJECT, "sample": "Skin"}, action="design")
+    assert skin["lossLengths"]["Dermis"] > 0
+    assert skin["lossLengths"]["Epidermis"] > 0
+    assert "grid" not in skin
+
+
+def test_detector_electronics_and_saturation() -> None:
+    """Compare electrical readings with independent shot and read noise estimates."""
+    settings = dict(response=0.5, dark=1, density=2, bandwidth=100, transmission=0.9, saturation=50)
+    for saturation in (50, 1):
+        output = momentrt_studio.studio.evaluate(project={**PROJECT, "lab": dict(settings, saturation=saturation)}, action="measure")
+        name, power, signal, shot, rms, snr, saturated = output["instrument"][0]
+        assert name == "D1" and signal == pytest.approx(power * 0.45)
+        assert shot == pytest.approx(1e12 * np.sqrt(2 * 1.602176634e-19 * (signal * 1e-6 + 1e-9) * 100))
+        assert rms == pytest.approx(np.hypot(shot, 20))
+        assert saturated is (saturation == 1)
+        if saturated:
+            assert snr is None
+        else:
+            assert snr == pytest.approx(1e6 * signal / rms)
+        assert all(output["verification"].values())
+
+
+def test_recover_perturbed_absorption() -> None:
+    """Generate an independent forward measurement, then estimate its small perturbation."""
+    solve = momentrt_studio.studio.evaluate
+    measured = solve(project={**PROJECT, "baseAbsorption": 0.0201}, action="measure")["readings"]["D1"]
+    settings = dict(scale=0.01, strength=0.01, positive=False, measurements=[[measured, 0.001]])
+    fit = solve(project={**PROJECT, "lab": settings}, action="design")["recovery"]
+    assert fit["rank"] == 1 and fit["converged"]
+    assert fit["changes"] == pytest.approx([0.0001], rel=0.002)
+    assert fit["history"][-1] < fit["history"][0]
+    layered = solve(project={**PROJECT, "sample": "Layered", "layerAbsorption": 0.021, "layerScattering": 1, "thickness": 1, "lab": settings}, action="design")["recovery"]
+    assert layered["regions"] == ["Background", "Upper layer"]
+    assert layered["rank"] == 1
+    image = solve(project={**PROJECT, "lab": dict(settings, shape=[3, 2], tv=0.01)}, action="design")["recovery"]
+    assert image["shape"] == [3, 2] and len(image["changes"]) == 6 and image["rank"] == 1
+    assert np.allclose(image["bounds"], [[-3, 0], [3, 4]])
+    assert image["history"][-1] < image["history"][0]
+    with pytest.raises(ValueError):
+        solve(project={**PROJECT, "lab": dict(settings, measurements=[[measured, 0]])}, action="design")
+
+
+def test_material_spectra_and_interpolation() -> None:
+    """Check spectral support, interpolation, independent water absorption and units."""
+    solve = momentrt_studio.studio.evaluate
+    settings = dict(nm=850, index=1.4, g=0.9, blood=0.03, oxygen=0.8, water=0.65, hb=150, mu500=2, exponent=1.2, melanin=0.03, concentration=1)
+    for kind in ("Blood", "Perfused dermis", "Dermis", "Epidermis", "Intralipid", "Water absorption"):
+        response = solve(project=dict(settings, material=kind), action="spectrum")
+        assert response["selected"][0] == 850
+        assert np.isfinite(response["rows"]).all()
+    assert response["selected"][1] == pytest.approx(0.0043)
+    measured = dict(settings, material="Measured", table=[[800, 0.1, 1, 0.7], [900, 0.2, 0.5, 0.9]], source="Test phantom")
+    assert solve(project=measured, action="spectrum")["selected"] == pytest.approx([850, 0.15, 0.75, 0.8])
+    for invalid in (dict(nm=750), dict(table=measured["table"][::-1]), dict(source="")):
+        with pytest.raises(ValueError):
+            solve(project={**measured, **invalid}, action="spectrum")

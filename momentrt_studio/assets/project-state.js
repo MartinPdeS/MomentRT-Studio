@@ -37,11 +37,15 @@ function edited(meshPreview = null) {
   current.study?.resume?.();
   current.result?.matrixController?.abort();
   current.study = null;
+  current.otherStudy = null;
   current.view = current.group === "Mesh" ? "mesh" : "system";
   if (current.result?.grid)
     current.previous = { result: current.result, model: current.solvedModel, plots: current.solvedPlots };
   current.lastReport = null;
   current.lastError = "";
+  current.labController?.abort();
+  current.lab = null;
+  current.feature = null;
   current.result = null;
   current.dirty = true;
   current.state = current.previous ? "Results outdated" : "Edited";

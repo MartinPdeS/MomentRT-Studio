@@ -41,6 +41,9 @@ class StudioHandler(BaseHTTPRequestHandler):
         "/studies.js": ("text/javascript", "studies.js"),
         "/fibers.js": ("text/javascript", "fibers.js"),
         "/controls.js": ("text/javascript", "controls.js"),
+        "/flagships.js": ("text/javascript", "flagships.js"),
+        "/lab.js": ("text/javascript", "lab.js"),
+        "/optimization.js": ("text/javascript", "optimization.js"),
         "/analysis.js": ("text/javascript", "analysis.js"),
         "/mesh-display.js": ("text/javascript", "mesh-display.js"),
         "/studio-renderer.js": ("text/javascript", "studio-renderer.js"),
@@ -158,7 +161,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                 reference=request.get("reference", False),
             )
             with self.computation:
-                if request.get("stream") is True and request["action"] in ("solve", "matrix", "measure", "sensitivity"):
+                if request.get("stream") is True and request["action"] in ("solve", "matrix", "measure", "sensitivity", "design"):
                     self.stream_solution(request=arguments)
                     return
                 result = momentrt_studio.studio.evaluate(**arguments)

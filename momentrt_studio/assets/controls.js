@@ -3,6 +3,7 @@
 // Keep the form value as the single source of truth across dynamic study,
 // solver and comparison panels. Only one representation is visible.
 function showChoices(menu) {
+  if (menu.dataset.native === "true") return;
   const options = [...menu.options].filter(option => !option.disabled && !option.hidden);
   let group = menu.nextElementSibling;
   if (!group?.classList.contains("shortChoices")) group = null;

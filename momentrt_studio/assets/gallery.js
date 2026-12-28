@@ -135,21 +135,49 @@ function modelProjection(m, z) {
   return canvas;
 }
 
-for(const [id,graphic] of [
-  [".launch .new",'<path fill="currentColor" fill-opacity=".12" d="M12 35 65 9l53 26v48l-53 26-53-26Z"/><path d="M12 35 65 61l53-26M65 61v48M12 60l53 25 53-25"/><ellipse cx="46" cy="39" rx="14" ry="7" fill="currentColor"/><ellipse cx="85" cy="30" rx="13" ry="6" fill="#6acad0"/>'],
-  ["#browseStudies",'<path d="M9 96H125M9 61H125M9 26H125" opacity=".22"/><path d="M12 93C45 93 47 21 73 21S96 84 121 84" stroke-width="2"/>'+[[12,93],[37,78],[53,44],[73,21],[92,47],[106,76],[121,84]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="3" fill="currentColor"/>`).join("")],
-  ["#browseChecks",'<circle cx="65" cy="58" r="44" stroke-dasharray="3 4"/><circle cx="65" cy="58" r="36" fill="currentColor" fill-opacity=".09"/><path d="m43 58 16 15 28-32" stroke-width="4"/>']
-]){
- document.querySelector(id).insertAdjacentHTML("afterbegin",`<svg aria-hidden="true" viewBox="0 0 130 116" fill="none" stroke="currentColor">${graphic}</svg>`);
+for (const [id, graphic] of [
+  [
+    ".launch .new",
+    '<path fill="currentColor" fill-opacity=".12" d="M12 35 65 9l53 26v48l-53 26-53-26Z"/><path d="M12 35 65 61l53-26M65 61v48M12 60l53 25 53-25"/><ellipse cx="46" cy="39" rx="14" ry="7" fill="currentColor"/><ellipse cx="85" cy="30" rx="13" ry="6" fill="#6acad0"/>',
+  ],
+  [
+    "#browseStudies",
+    '<path d="M9 96H125M9 61H125M9 26H125" opacity=".22"/><path d="M12 93C45 93 47 21 73 21S96 84 121 84" stroke-width="2"/>' +
+      [
+        [12, 93],
+        [37, 78],
+        [53, 44],
+        [73, 21],
+        [92, 47],
+        [106, 76],
+        [121, 84],
+      ]
+        .map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3" fill="currentColor"/>`)
+        .join(""),
+  ],
+  [
+    "#browseChecks",
+    '<circle cx="65" cy="58" r="44" stroke-dasharray="3 4"/><circle cx="65" cy="58" r="36" fill="currentColor" fill-opacity=".09"/><path d="m43 58 16 15 28-32" stroke-width="4"/>',
+  ],
+]) {
+  document
+    .querySelector(id)
+    .insertAdjacentHTML(
+      "afterbegin",
+      `<svg aria-hidden="true" viewBox="0 0 130 116" fill="none" stroke="currentColor">${graphic}</svg>`,
+    );
 }
 function gallery(group) {
   libraryGroup = group;
   const term = $("findExperiment").value.trim().toLowerCase();
-  const library = opticalLibrary.filter((e) =>
-    libraryMode === "Studies" ? e.study : libraryMode === "Favorites" ? favorites.has(e.model.name) : true,
-  );
+  const featured = libraryMode === "Flagships";
+  const library = featured
+    ? flagshipCases.map((c) => ({ ...c, group: c.page }))
+    : opticalLibrary.filter((e) =>
+        libraryMode === "Studies" ? e.study : libraryMode === "Favorites" ? favorites.has(e.model.name) : true,
+      );
   $("libraryModes").replaceChildren();
-  for (const name of ["Models", "Studies", "Favorites", "Checks"])
+  for (const name of ["Models", "Flagships", "Studies", "Favorites", "Checks"])
     button(
       $("libraryModes"),
       name,
@@ -176,7 +204,7 @@ function gallery(group) {
     localStorage.setItem("momentrt-gallery-view", plane.value);
     gallery(group);
   };
-  if (libraryMode !== "Checks") $("libraryModes").append(plane);
+  if (!featured && libraryMode !== "Checks") $("libraryModes").append(plane);
   $("filters").replaceChildren();
   for (const name of ["All", ...new Set(library.map((e) => e.group))])
     button($("filters"), name, () => gallery(name), group === name);
@@ -210,6 +238,13 @@ function gallery(group) {
   const grid = $("gallery");
   grid.replaceChildren();
   grid.classList.toggle("checks", libraryMode === "Checks");
+  grid.classList.toggle("flagshipGrid", featured);
+  if (featured) {
+    $("fieldKey").textContent = "Open a saved simulation, inspect its results and try the suggested experiment.";
+    if (entries.length)
+      $("galleryNote").textContent =
+        "Simulated data · each preview uses its own scale. The two inverse problems use synthetic observations.";
+  }
   for (const e of entries) {
     const { model, study } = e;
     if (libraryMode === "Checks") {
@@ -245,6 +280,27 @@ function gallery(group) {
     const shell = document.createElement("article");
     grid.append(shell);
     const card = button(shell, "", () => {
+      if (featured) {
+        const tab = openProject(model, [], true);
+        tab.feature = e;
+        if (e.page === "Optimization") {
+          tab.study = {
+            ...structuredClone(e.settings),
+            rows: structuredClone(e.result),
+            status: "Saved run · MomentRT " + e.engine,
+          };
+          tab.group = "Studies";
+        } else {
+          tab.lab = {
+            page: e.page,
+            inputs: { [e.page]: structuredClone(e.settings) },
+            data: { [e.page]: { ...structuredClone(e.result), saved: true } },
+          };
+          tab.group = "Lab";
+        }
+        activate(tab);
+        return;
+      }
       openProject(model);
       if (libraryMode === "Studies") {
         current.study = {
@@ -271,6 +327,143 @@ function gallery(group) {
         ? model.name + " · " + study.spacing + " sweep" + (study.secondKey ? " · 2 parameters" : "")
         : e.hint;
     foot.className = "benchmark";
+    if (featured) {
+      const r = e.result;
+      const round = (value) => Number(value.toPrecision(4));
+      card.dataset.preview = e.view;
+      info.textContent = e.page + " · " + model.solver;
+      if (e.view === "solution") {
+        const image = document.createElement("img");
+        image.src = galleryViews[e.base].solution;
+        image.alt = "P3 fluence from the tilted source";
+        card.append(image);
+        foot.textContent = "D2 / D1  " + round(r.rows[1][1] / r.rows[0][1]) + "× · Check fluence";
+      } else if (e.view === "depth") {
+        card.append(modelProjection(model, true));
+        foot.textContent = "Upper layer  +" + round(r.fit.changes[1]) + " mm⁻¹";
+      } else if (e.view === "top") {
+        const feasible = r.filter((row) => row.valid && !row.violation);
+        const best = feasible.reduce((a, b) => (a.loss <= b.loss ? a : b));
+        card.append(modelProjection(sensorModel(model, e.settings.detector, best.x), false));
+        foot.textContent =
+          feasible.length +
+          " / " +
+          r.length +
+          " feasible · " +
+          (best.negative ? "Check fluence" : "best " + round(best.value) + " mm");
+      } else {
+        const canvas = document.createElement("canvas");
+        canvas.width = 680;
+        canvas.height = 360;
+        const ctx = canvas.getContext("2d");
+        ctx.font = "21px system-ui";
+        ctx.fillStyle = "#c6d6e8";
+        const text = (label, x, y) => ctx.fillText(label, x, y);
+        if (e.view === "gradient") {
+          const trials = r.filter((row) => row.valid && !row.violation);
+          const best = trials.reduce((a, b) => (a.loss < b.loss ? a : b));
+          text("Absolute error  ·  µW", 42, 51);
+          const start = trials[0].loss;
+          ctx.strokeStyle = "#58d9ba";
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          let loss = start;
+          const path = trials.map((row, i) => {
+            loss = Math.min(loss, row.loss);
+            return [60 + (560 * i) / Math.max(1, trials.length - 1), 260 - (140 * loss) / (start || 1)];
+          });
+          for (const [x, y] of path) ctx.lineTo(x, y);
+          ctx.stroke();
+          path.forEach(([x, y], i) => {
+            ctx.beginPath();
+            ctx.arc(x, y, 7, 0, Math.PI * 2);
+            ctx.fillStyle = "#58d9ba";
+            ctx.fill();
+            ctx.fillStyle = "#c6d6e8";
+            text("#" + (i + 1), x - 10, 315);
+          });
+          text(String(round(start)), 52, 97);
+          text(best.loss.toExponential(2), 515, 235);
+          foot.textContent = "μa  " + round(best.x.absorption) + " mm⁻¹ · " + round(best.value) + " µW";
+        } else if (e.view === "map") {
+          const values = r.fit.changes,
+            peak = Math.max(...values.map(Math.abs));
+          text("Recovered Δμa  ·  mm⁻¹", 42, 51);
+          values.forEach((value, i) => {
+            const x = 42 + (i % 3) * 200,
+              y = 80 + Math.floor(i / 3) * 104;
+            const color = value < 0 ? "70,167,255" : "255,151,66";
+            ctx.fillStyle = "rgba(" + color + "," + (0.15 + (0.85 * Math.abs(value)) / peak) + ")";
+            ctx.fillRect(x, y, 194, 98);
+          });
+          ctx.fillStyle = "#c6d6e8";
+          text("−3 mm", 42, 324);
+          text("X", 330, 324);
+          text("+3 mm", 562, 324);
+          foot.textContent = "Peak  +" + round(Math.max(...values)) + " mm⁻¹ · rank " + r.fit.rank + " / 6";
+        } else if (e.view === "bars") {
+          const volts = r.rows.map((row) => ((row[2] + e.settings.dark / 1000) * e.settings.gain) / 1000);
+          const peak = Math.max(...volts, e.settings.adc);
+          text("Amplifier output  ·  V", 40, 50);
+          volts.forEach((voltage, i) => {
+            ctx.fillStyle = voltage >= e.settings.adc ? "#ff9866" : "#4fd4c7";
+            ctx.fillRect(56 + i * 144, 282 - (voltage / peak) * 190, 94, (voltage / peak) * 190);
+            text("D" + (i + 1), 87 + i * 144, 322);
+          });
+          ctx.fillStyle = "#f1c778";
+          const y = 282 - (e.settings.adc / peak) * 190;
+          ctx.fillRect(28, y, 510, 2);
+          text(e.settings.adc + " V", 550, y + 7);
+          foot.textContent = "D1  " + round(volts[0]) + " V · ADC limit " + e.settings.adc + " V";
+        } else {
+          const spectral = e.view === "spectrum";
+          const points = spectral
+            ? r.rows.map((row) => [row[0], row[1]])
+            : r.levels.map((row) => [row.step, row.powers[0]]).reverse();
+          const ys = points.map((p) => p[1]),
+            lo = spectral ? 0 : Math.min(...ys),
+            hi = Math.max(...ys);
+          const left = points[0][0],
+            right = points.at(-1)[0];
+          text(spectral ? "Absorption  ·  mm⁻¹" : "Detector power  ·  µW", 32, 48);
+          for (const [v, y] of [
+            [lo, 278],
+            [hi, 92],
+          ]) {
+            ctx.fillStyle = "#354961";
+            ctx.fillRect(108, y, 532, 2);
+            ctx.fillStyle = "#c6d6e8";
+            text(String(round(v)), 25, y + 7);
+          }
+          text(String(round(left)), 106, 323);
+          text(String(right), 584, 323);
+          text(spectral ? "Wavelength (nm)" : "Mesh size (mm)", 290, 323);
+          ctx.strokeStyle = spectral ? "#f6819c" : "#f5b569";
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          const path = points.map(([x, y]) => [
+            108 + (532 * (x - left)) / (right - left),
+            278 - (186 * (y - lo)) / (hi - lo || 1),
+          ]);
+          for (const [x, y] of path) ctx.lineTo(x, y);
+          ctx.stroke();
+          if (!spectral)
+            for (const [x, y] of path) {
+              ctx.beginPath();
+              ctx.arc(x, y, 7, 0, Math.PI * 2);
+              ctx.fillStyle = ctx.strokeStyle;
+              ctx.fill();
+            }
+          foot.textContent = spectral
+            ? "μa  " + round(r.selected[1]) + " mm⁻¹ at " + r.selected[0] + " nm"
+            : r.levels.length + " meshes · 2% target " + (r.pass ? "met" : "unresolved");
+        }
+        canvas.setAttribute("aria-label", foot.textContent);
+        card.append(canvas);
+      }
+      card.append(info, title, hint, foot);
+      continue;
+    }
     foot.textContent =
       "D1   " +
       +e.readings.D1.toPrecision(4) +

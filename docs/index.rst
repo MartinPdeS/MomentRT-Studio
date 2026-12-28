@@ -81,6 +81,182 @@ second-axis setting. It excludes incomplete columns. The result is a
 choice among sampled configurations, without continuous optimization or
 an uncertainty guarantee.
 
+Flagship examples
+-----------------
+
+Select **Flagship examples** on the home page. Every card opens an
+editable copy of a saved run. Select **Lab** after inspecting the model
+to return to its plots. Editing the physical model clears the cached
+analysis. Reopening the card restores the original inputs and results.
+
+* **Find the hidden absorber** uses eight channels to recover six changes
+  across a 6 × 3 mm section. The expected peak is +0.003 inverse mm in
+  the shallow right bin. Select **Open synthetic target** to inspect the
+  forward model. The generator also solves a zero-contrast control to
+  check whether the mesh change alone biases the synthetic data.
+* **Steer a beam through tissue** compares opposite receivers under
+  tilted illumination. Inspect the P3 warnings before comparing the
+  channel ratio. Reverse the source azimuth and repeat the measurement.
+* **One amplifier, four distances** drives a 1.8 V converter. Read the
+  output table, then reduce gain from 150 to 10 kΩ. Observe which
+  quantities change downstream of the photodiode.
+* **When a small residual misleads** demonstrates an unresolved 2%
+  power target despite a small algebraic residual. Inspect the separate
+  angular comparison before changing mesh settings.
+* **Separate two absorbing layers** uses a second forward simulation
+  to create four observations. Check whether constraining changes to
+  be nonnegative prevents recovery of the negative base change.
+* **Oxygen in the optical spectrum** explores a perfused tissue model.
+  Compare 660 and 850 nm before and after changing oxygen saturation.
+* **Fit a detector with adjoints** matches 38 µW by varying absorption.
+  Check the gradient and inspect the resulting model on a finer mesh.
+* **Design a dermis-sensitive probe** tests three offsets per design.
+  Inspect the trade-off between footprint and sensitivity. Feasibility
+  covers the selected design constraints. Negative fluence still needs
+  investigation before drawing physical conclusions.
+
+These are simulations. The inverse problems use synthetic measurements
+from the same transport model, without random noise added. The supplied
+RMS values determine the fit weights. They do not establish experimental
+accuracy. Run ``make flagships`` in a development checkout to regenerate
+the examples with the installed MomentRT engine and Playwright.
+
+Optical laboratory
+------------------
+
+Open **Contact sensor** and choose **Lab**. Each tab keeps its inputs
+during the session. Model edits invalidate the analysis. Export the
+analysis JSON to retain the model, settings and numerical tables.
+Lab inputs and reports are separate from saved study plans.
+
+**Accuracy.** Start with three solves and a spacing divisor of 1.4.
+Each pass refines global and contact mesh targets with automatic detector
+refinement disabled. Two consecutive changes for every detector must
+stay within the absolute floor plus the chosen percentage of the previous
+power. The finest solve must pass all checks. Optional reference powers
+use the same test against measurements. Percent error is undefined for
+a zero reference and nonzero prediction.
+
+The second solver runs at the initial mesh targets. Compare its readings
+separately. Mesh convergence cannot establish the validity of an angular
+approximation. Consult the independent
+`sensor validation study <https://github.com/MartinPdeS/MomentRT/blob/master/docs/source/sensor_validation.rst>`__
+for Monte Carlo comparisons.
+
+**Materials.** Try perfused dermis at 850 nm. Vary blood volume,
+oxygenation, hydration or the scattering law. Blood and water options
+use absorption from the mixture endpoints with user-defined scattering.
+For measured data, supply a source and numeric rows without a header.
+Columns are wavelength (nm), absorption and reduced scattering (both
+inverse mm), then anisotropy. These illustrative rows interpolate to
+0.15 and 0.75 inverse mm at 850 nm.
+
+.. code-block:: text
+
+   800, 0.10, 1.0, 0.7
+   900, 0.20, 0.5, 0.9
+
+The thirteen literature entries use numerical ranges from
+`Table 1 of the photon diode study <https://pmc.ncbi.nlm.nih.gov/articles/PMC4918570/#t001>`__.
+They combine sources near the 830 nm experiment, including 850 nm liver
+absorption. Studio divides the inverse cm entries by ten to obtain
+inverse mm. The low, midpoint and high choices are illustrative.
+The index and anisotropy are assumptions. Opening a uniform copy replaces
+layers and inclusions with a single monochromatic material.
+
+**Instrument.** Set response to 0.5 A/W and filter transmission to 0.9.
+Read each detector at 100 Hz, then lower the current limit to 1 µA to
+inspect saturation. RMS current combines independent shot and white
+read noise. Maximum bandwidth at target SNR assumes white noise and
+excludes quantization. The ideal unipolar converter uses a DC-coupled
+transimpedance stage including dark current.
+
+**Reconstruction.** With P1, enter one pair per detector in D1 order.
+For Contact sensor, try 38, 0.01 for a 38 µW observation with
+0.01 µW RMS noise. Loading the baseline gives a zero-change control.
+Regional fits use noise-weighted linear absorption sensitivities
+and a scaled quadratic penalty. The nonnegative option constrains the
+change. Studio re-solves physically admissible regional fits for uniform
+and layered projects, including their inclusions. Inspect the residuals
+in noise units before opening the recovered copy.
+
+**XZ bins** groups tetrahedra by centroid across the full Y extent.
+Total variation penalizes differences between adjacent bins. A single
+detector cannot determine nine independent changes. Check rank and
+singular values before interpreting a map. Binned and fixed skin fits
+show linear predictions only.
+
+**Compare.** Solve two tabs with equal width, depth and display shape.
+Select a section, position and reference. Zoom the paired plots together
+or view current minus reference. Relative maps divide by the absolute
+reference and mask zero denominators. These are interpolated fluence
+maps. Export SVG or a 3000 by 1700 pixel PNG.
+
+Optimize a sensor
+-----------------
+
+Open a model and choose **Studies → Optimization**. Select a detector,
+a response and a goal. Select design variables and set the bounds.
+The search starts at the current values clipped to those bounds. The
+budget counts attempted designs, including invalid placements. The step
+limit is a percentage of each variable's range.
+
+**Explore then refine** samples a deterministic Halton sequence before
+local refinement. The sampled Pareto front keeps feasible trials for
+which no other trial improves the objective or span without worsening
+the other. Select a trial to inspect it. For fixed-mesh absorption fits,
+**Check gradient** runs two more solves outside the search budget and
+compares the adjoint derivative with a centered difference.
+
+**Fit a detector reading.** Open **Contact sensor**. Clear **S1 distance**
+and enable **Base μa**. Select **Match** for collected power and enter
+38 µW. Choose **Optimize**. With the default mesh the initial response is
+about 38.37 µW. Inspect the reported derivative and the fit before choosing
+**Open best design**. The new tab contains the nominal model. Solve it
+again with a finer mesh to assess discretization error. This example uses
+a synthetic target and a single free coefficient.
+
+**Design a skin probe.** Open **Skin at 850 nm**. The default objective
+maximizes dermal sensitivity minus the weighted epidermal sensitivity.
+Each term is the negative derivative of log detector power with respect
+to regional absorption, expressed in mm. Set a minimum received power
+of 1 µW, a maximum span of 6 mm and a placement tolerance of 0.05 mm.
+Try a separation range from 2 to 3.5 mm. Studio tests the nominal distance
+and both offsets along the ray from S1 to the detector. For coincident
+contacts the direction is positive x. The footprint is the largest
+edge-to-edge span across all contact pairs, including diameters.
+Every placement must meet both constraints. The search ranks designs by
+their worst response or largest absolute target error. It cannot certify
+untested offsets. Check warnings about negative fluence before interpreting
+any numerical optimum.
+
+**Use a measured spectrum.** Choose a uniform sample without inclusions.
+Enable **Wavelength** and set bounds within your table. For a test with
+650–950 nm bounds, use these illustrative synthetic rows::
+
+   650, 0.01, 1.1
+   950, 0.10, 1.3
+
+Each row gives wavelength in nm, absorption and reduced scattering in
+inverse mm. Studio linearly interpolates both coefficients with refractive
+index and anisotropy held fixed. This excludes simultaneous optimization
+of base absorption. The skin preset is defined only at 850 nm.
+
+**How the search works.** For base absorption alone with P1, a fixed mesh
+and zero placement uncertainty, a projected adjoint step follows the
+signed derivative. Matching uses a bounded Newton step. Other cases use
+a bounded coordinate search. It tests both directions and halves the step
+when no improvement is found. The skin objectives use P1 adjoints for
+regional sensitivity, with derivative-free geometry updates. These are
+local searches. Compare multiple initial designs and verify the solution
+independently. A budget stop does not establish convergence.
+
+Select a trial number to inspect its geometry. **Save study** exports the
+optimization definition and original model. **Keep in project** attaches
+the definition to the project. **Export trials CSV** records each tested
+placement of successful designs and flags invalid designs. The result
+reports the best feasible trial observed so far.
+
 Project files
 -------------
 

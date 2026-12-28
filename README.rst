@@ -91,7 +91,7 @@ Explore fiber probes
 
 Open **Fibers** in the gallery. **Six around one** places six launch fibers around a central receiver. Use **Matrix** to compare paths, or try **Collection NA** to see how two receivers with identical footprints accept different fractions of light.
 
-Choose **Optical fiber** under **Sources** or **Detectors** to set core diameter, numerical aperture and coupling index. Open **Direction & interface** for tilt, Fresnel loss and launch profiles. Try **Tilted Gaussian** in P3 and reverse the azimuth to swap the stronger detector. Near-source power can differ substantially from Monte Carlo. Studio 0.4 requires MomentRT 0.19.x. GPU options require a device-enabled OptiFEM build. See `optical fibers <https://github.com/MartinPdeS/MomentRT-Studio/blob/master/docs/index.rst#optical-fibers>`__ for the assumptions.
+Choose **Optical fiber** under **Sources** or **Detectors** to set core diameter, numerical aperture and coupling index. Open **Direction & interface** for tilt, Fresnel loss and launch profiles. Try **Tilted Gaussian** in P3 and reverse the azimuth to swap the stronger detector. Near-source power can differ substantially from Monte Carlo. The optical lab requires MomentRT 0.20.x. GPU options require a device-enabled OptiFEM build. See `optical fibers <https://github.com/MartinPdeS/MomentRT-Studio/blob/master/docs/index.rst#optical-fibers>`__ for the assumptions.
 
 How deep is the absorber?
 -------------------------
@@ -103,12 +103,34 @@ Open **Studies → Absorber depth and contrast → Inspect saved run**. Select *
 
 The `model library <https://github.com/MartinPdeS/MomentRT-Studio/blob/master/examples/catalog.json>`__ contains 33 models and 12 studies with 167 saved samples. Inspect signed surface and section maps or open **Checks** for numerical diagnostics. The saved readings are simulation baselines. They do not establish accuracy against measured data.
 
+Eight flagship experiments
+--------------------------
+
+Choose **Flagship examples** on the home page to explore saved simulations without waiting for a solve.
+
+Start with **Find the hidden absorber**. Eight readings locate an absorption change in a six-bin reconstruction. Inspect the synthetic target, change the smoothing penalty and compare the recovered peak with the original 0.003 mm⁻¹.
+
+Explore tilted beams, amplifier clipping, mesh convergence, two-layer recovery, oxygenation spectra, adjoint fitting and robust probe design in the `flagship walkthrough <https://github.com/MartinPdeS/MomentRT-Studio/blob/master/docs/index.rst#flagship-examples>`__.
+
+Optical laboratory
+------------------
+
+Open **Contact sensor → Lab** and check whether the power stabilizes as the mesh gets finer. Compare solvers and enter measured powers to test agreement with an experiment.
+
+- **Materials** samples tissue models, literature ranges and measured spectra.
+- **Instrument** estimates photocurrent, noise, saturation and digital readout.
+- **Reconstruction** fits absorption changes by region or across an XZ grid. Check the rank before interpreting a map.
+- **Compare** links two solved fields with a common color scale and exports signed or relative differences.
+
+Follow the `laboratory walkthrough <https://github.com/MartinPdeS/MomentRT-Studio/blob/master/docs/index.rst#optical-laboratory>`__ for worked inputs and assumptions.
+
 Take the experiment with you
 ----------------------------
 
 - **Keep in project** attaches named studies. **Save JSON** preserves the model and those definitions for another session or computer.
 - **Python** exports a script that rebuilds the setup and runs it with MomentRT.
 - **Studies** sweeps one or two parameters. Save the study to keep the tested configurations, readings and reports.
+- **Studies → Optimization** searches within bounds for detector power, coupling or skin selectivity. Try **Contact sensor**, vary only base absorption and match 38 µW with the P1 adjoint. See the `optimization examples <https://github.com/MartinPdeS/MomentRT-Studio/blob/master/docs/index.rst#optimize-a-sensor>`__ for placement uncertainty and spectral inputs.
 - **CSV** exports numerical data. **PNG** and **SVG** export charts.
 
 See the `Studio guide <https://github.com/MartinPdeS/MomentRT-Studio/blob/master/docs/index.rst>`__ for model assumptions, layer comparisons, detector matrices and export formats.
