@@ -35,23 +35,24 @@
         <img class="compactLogo" src="/radiance.svg" alt="" />
         <span>Studio</span>
       </button>
-      <span id="mark">Finite-element light transport</span>
       <nav hidden id="actions">
-        <button id="examples" title="Examples" data-i="book">Examples</button>
-        <button data-i="plus" class="new" title="New">New</button
-        ><button class="open" data-i="folder" title="Open">Open</button
-        ><button id="save" data-i="save" title="Save JSON">Save</button>
+        <div id="projectFiles" role="group" aria-label="Project files"></div>
         <button id="copyTab" title="Copy project" data-i="copy">Copy</button>
-        <button id="python" title="Show Python" data-i="code">Python</button>
+        <button id="modelCommands" title="Search model commands (Ctrl/⌘ K)" aria-label="Search model commands" aria-keyshortcuts="Control+k Meta+k" data-i="search"></button>
         <div id="tabs"></div>
-        <button id="undo" title="Undo (⌘/Ctrl Z)">⤺</button>
-        <button id="redo" title="Redo (⌘/Ctrl Shift Z)">⤻</button>
-
-        <button id="check" data-i="check">Validate</button>
-        <button id="cancel" hidden>Cancel</button><button class="primary" id="run" data-i="play">Solve</button>
+        <div id="historyControl"></div>
+        <div id="solveControl"></div>
+        <div id="studyActions" hidden>
+          <div id="startControl"></div>
+          <button type="submit" form="designForm" id="optimize" class="primary">Optimize</button>
+          <button id="cancelDesign" class="stop">Stop</button>
+          <button id="pauseStudy">Pause</button>
+          <button id="stopStudy" class="stop" disabled>Stop after run</button>
+        </div>
+        <div id="labActions" hidden></div>
 
       </nav>
-      <button id="theme" title="Switch theme"></button>
+      <div id="themeHost"></div>
     </header>
     <input hidden type="file" id="file" accept=".json" />
     <main id="home">
@@ -61,7 +62,7 @@
           <button class="new"><span>New 3D model</span><small>Build a light transport model</small></button>
           <button id="browseStudies"><span>Browse studies</span><small>Compare optical designs</small></button>
           <button id="browseChecks"><span>Numerical checks</span><small>Review reference solutions</small></button>
-          <div><button id="browseFlagships" data-i="layers">Flagship examples</button><button class="open" data-i="folder">Open project</button><button id="resume" hidden data-i="box">Return to editor</button><button id="favorites" data-i="clock">Favorites</button></div>
+          <div><button class="open" data-i="folder">Open project</button><button id="resume" hidden data-i="box">Return to editor</button><button id="favorites" data-i="clock">Favorites</button></div>
         </div>
         <h4 id="savedHeading" data-i="clock" hidden>Saved in this browser</h4>
         <div id="copies"></div>
@@ -69,8 +70,8 @@
       <section>
         <div class="spread">
           <h2>Gallery <small id="matchCount"></small></h2>
-          <div id="libraryModes" role="group" aria-label="Library"></div>
-          <input type="search" id="findExperiment" placeholder="Search models or solvers" aria-label="Search experiments" />
+          <div id="libraryModes" role="group" aria-label="Library"><div id="libraryFilters"></div></div>
+          <div id="gallerySearch"></div>
         </div>
         <div id="filters"></div>
         <p id="fieldKey"></p>
@@ -82,18 +83,14 @@
       <div class="workflow">
         <nav id="sections" aria-label="Simulation sections"></nav>
       </div>
+      <div id="studyToolbar" class="study-navigation" hidden>
+        <div id="studyNavigation"></div>
+        <button id="studySetup" aria-controls="inspector" aria-expanded="false">Study setup</button>
+        <button id="returnModel">← Back to 3D editor</button>
+      </div>
       <div class="workspace" id="workspace">
         <section id="viewport">
           <span class="grip"></span>
-          <button
-            id="inspectorToggle"
-            title="Hide inspector"
-            aria-label="Hide inspector"
-            aria-expanded="true"
-            aria-controls="inspector"
-          >
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9 2h5v5M14 2 9 7M7 14H2V9M2 14l5-5" /></svg>
-          </button>
           <section id="lab" hidden></section>
           <section id="study" hidden>
             <div class="spread">
@@ -144,12 +141,6 @@
 
             <div class="plotOptions"><div id="renderModes"></div>
               <div id="displayTools" hidden>
-                <select id="fieldDisplay" aria-label="Field display">
-                  <option value="volume">Volume</option>
-                  <option value="single">Single isosurface</option>
-                  <option value="isosurfaces">Isosurfaces</option>
-                  <option value="slices">Slices</option>
-                </select>
                 <button id="contrast" data-effect="inclusions" hidden>Inclusion effect</button>
                 <button id="layerEffect" data-effect="layers" hidden>Layer effect</button>
                 <span class="quantity" id="isoBox"><input id="isoValue" type="text" inputmode="decimal" placeholder="Auto" aria-label="Isosurface threshold" /><span id="isoUnit"></span></span>
@@ -175,30 +166,13 @@
               </div>
               <button id="sceneButton" hidden popovertarget="sceneMenu" data-i="layers">Scene</button>
             </div>
-            <div id="meshViews" role="group" aria-label="Mesh view" hidden>
-              <button id="mesh3D">3D edges</button><button id="meshFace">Top face</button>
-            </div>
+            <div id="meshViews" hidden></div>
           </div>
           <section id="stage">
             <div id="views">
               <div id="camera" role="group" aria-label="View controls">
                 <svg id="cube" viewBox="0 0 84 84" aria-label="Orientation axes"></svg>
-                <div id="meshCube">
-                  <button id="sideView" aria-label="Look along X">X</button>
-                  <button id="front" aria-label="Look along Y">Y</button>
-                  <button id="topView" aria-label="Look along Z">Z</button>
-                </div>
-                <div id="viewActions">
-                <button id="iso" aria-label="Reset isometric view"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M3 15A10 10 0 0 1 14 2M21 9A10 10 0 0 1 10 22"/></svg>Iso</button>
-                  <button data-camera="right">X</button><button data-camera="front">Y</button><button data-camera="top">Z</button>
-        <button id="viewPresets" popovertarget="viewChoices" data-i="layers">Views ▾</button>
-        <div id="viewChoices" popover></div>
-
-                  <button id="perspective" role="switch" aria-checked="false" aria-label="Perspective projection"><svg viewBox="0 0 24 24"><path d="m3 7 9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10"/></svg></button>
-                  <button id="gridSwitch" aria-label="Axes and grid"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/></svg></button>
-                  <button id="frameSwitch" aria-label="Domain frame"><svg viewBox="0 0 24 24"><path d="M3 9V5q0-2 2-2h4M15 3h4q2 0 2 2v4M21 15v4q0 2-2 2h-4M9 21H5q-2 0-2-2v-4"/></svg></button>
-                  <button id="captureView" aria-label="Download plot as PNG"><svg viewBox="0 0 24 24"><path d="M3 6h4l2-3h6l2 3h4q1 0 1 2v10q0 2-2 2H4q-2 0-2-2V8q0-2 1-2Z"/><circle cx="12" cy="13" r="4"/></svg></button>
-                </div>
+                <div id="viewActions"></div>
               </div>
               <div id="scene">
                 <span class="viewName" hidden></span>
@@ -228,12 +202,11 @@
             </div>
           </section>
           <div id="meshViewport" hidden><span id="meshCaption"></span>
-            <details style="position:absolute;bottom:12px;left:16px;background:var(--raised);padding:8px;z-index:2">
-              <summary>Section</summary>
-              <label>Angle <input id="meshAngle" type="range" min="-180" max="180" value="0"></label>
-              <label>Tilt <input id="meshTilt" type="range" min="-90" max="90" value="0"></label>
-              <label>Offset <input id="meshOffset" type="range" min="-100" max="100" value="0"></label>
-            </details></div>
+            <div id="meshSection" class="studio-mesh-section" hidden>
+              <button data-normal="X">X</button><button data-normal="Y">Y</button><button data-normal="Z">Z</button>
+              <input aria-label="Plane position" id="meshOffset" type="range" min="-99.8" max="99.8" step="0.2" value="0">
+              <output id="meshDistance" for="meshOffset"></output>
+            </div></div>
           <div id="plot" hidden></div>
           <div id="splitter" hidden title="Drag to resize results"></div>
           <div id="dashboard" hidden></div>
@@ -247,15 +220,14 @@
       </section>
 
         </section>
+        <div id="inspectorHandle"></div>
         <aside id="inspector">
           <div id="inspectorScroll">
-            <h3 class="spread"><span id="heading"></span><button id="visibility" hidden></button></h3>
-            <button id="treeButton" popovertarget="modelTree" data-i="layers">Model</button>
-        <div id="modelTree" popover></div>
+            <h3 class="spread" hidden><span id="heading"></span></h3>
           <details id="fieldCard" class="settingsCard" open hidden><summary>Field display</summary>
           <div id="outputs" hidden></div></details>
           <div id="labControls" hidden></div>
-          <div id="fields"></div>
+          <div hidden id="cardHeadings"></div><div id="fields"></div>
             <div id="studyControls" hidden>
               <label>Type<select id="studyKind"><option value="sweep">Sweep</option><option value="optimization">Optimization</option></select></label>
               <label>Name<input id="planTitle" maxlength="60" placeholder="Detector response" /></label>
@@ -290,7 +262,7 @@
                   <label>Step limit (%)<input id="designTolerance" type="number" step="any" min="0.001" max="20" required></label>
                   <small id="designCost"></small>
                 </details>
-                <div class="tools"><button id="optimize" class="primary" type="submit">Optimize</button><button type="button" id="cancelDesign">Stop</button></div>
+
               </form>
               <details open><summary>Parameters</summary>
               <div id="studyTargets"></div>
@@ -342,10 +314,7 @@
               <label id="worstLabel">Robust<input type="checkbox" id="worstCase" title="Rank each first-axis value by its worst response over all second-axis samples" /></label>
               <label id="targetLabel">Target<input id="goalTarget" type="number" step="any" min="0" value="0" /></label>
               <p>Coupling is the share of total injected power collected by each detector. All sources are active.</p></details>
-              <div class="tools">
-                <button id="startStudy" class="primary">Run study</button><button id="pauseStudy">Pause</button
-                ><button id="stopStudy" disabled>Stop after run</button>
-              </div>
+
             </div>
           </div>
         </aside>
@@ -353,11 +322,9 @@
     </main>
     <footer id="statusbar">
       <div id="simulationStatus">
-        <span id="state" role="status"></span><div id="activityTabs" role="group" aria-label="Solver activity">
+        <span id="state" role="status"></span><div id="activityTabs">
           <button hidden id="previous">Previous solution</button>
-          <button id="consoleTab">Console</button>
-          <button id="queueTab">Queue</button>
-          <button id="diagnostics">Diagnostics</button>
+          <div id="studioActivity"></div>
         </div>
       </div>
       <div id="meshCounts"><span id="nodeCount"></span><span id="cellCount"></span></div>
@@ -383,6 +350,17 @@
         </button>
       </div>
       <div id="matches"></div>
+    </dialog>
+    <dialog id="publishDialog" aria-labelledby="publishTitle">
+      <form method="dialog" class="spread"><h2 id="publishTitle">Publish</h2><button>Close</button></form>
+      <p>Save a local copy of your work. Nothing is uploaded.</p>
+      <div class="publishOptions">
+        <button id="publishProject">Project · JSON</button>
+        <button id="publishCode">Python script</button>
+        <button id="publishImage">Viewport · PNG</button>
+        <button id="publishResults">Detector readings · JSON</button>
+      </div>
+      <p id="publishHint">Solve the model to export detector readings.</p>
     </dialog>
     <dialog id="reportDialog">
       <div class="spread">

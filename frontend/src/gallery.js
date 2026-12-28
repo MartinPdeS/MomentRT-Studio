@@ -1,4 +1,5 @@
 "use strict";
+ScientificStudio.mountSearch(document.getElementById("gallerySearch"));
 let libraryMode = "Models",
   libraryGroup = "All";
 const favorites = new Set(JSON.parse(localStorage.getItem("momentrt-stars") || "[]"));
@@ -170,23 +171,16 @@ for (const [id, graphic] of [
 function gallery(group) {
   libraryGroup = group;
   const term = $("findExperiment").value.trim().toLowerCase();
-  const featured = libraryMode === "Flagships";
-  const library = featured
-    ? flagshipCases.map((c) => ({ ...c, group: c.page }))
-    : opticalLibrary.filter((e) =>
-        libraryMode === "Studies" ? e.study : libraryMode === "Favorites" ? favorites.has(e.model.name) : true,
-      );
-  $("libraryModes").replaceChildren();
-  for (const name of ["Models", "Flagships", "Studies", "Favorites", "Checks"])
-    button(
-      $("libraryModes"),
-      name,
-      () => {
-        libraryMode = name;
-        gallery("All");
-      },
-      name === libraryMode,
-    );
+  const library = opticalLibrary.filter((e) =>
+    libraryMode === "Studies" ? e.study : libraryMode === "Favorites" ? favorites.has(e.model.name) : true,
+  );
+  if (libraryMode === "Studies")
+    library.push(...flagshipCases.map(c => ({...c, group:c.page, savedCase:true})));
+  $("libraryModes").querySelector("select")?.remove();
+  ScientificStudio.mountFilters($("libraryFilters"),{
+    choices:["Models","Studies","Favorites","Checks"], value:libraryMode,
+    select:name=>{libraryMode=name;gallery("All")}
+  });
   const plane = document.createElement("select");
   plane.setAttribute("aria-label", "Preview plane");
   const views = {
@@ -204,14 +198,14 @@ function gallery(group) {
     localStorage.setItem("momentrt-gallery-view", plane.value);
     gallery(group);
   };
-  if (!featured && libraryMode !== "Checks") $("libraryModes").append(plane);
+  if (libraryMode !== "Checks") $("libraryModes").append(plane);
   $("filters").replaceChildren();
   for (const name of ["All", ...new Set(library.map((e) => e.group))])
     button($("filters"), name, () => gallery(name), group === name);
   const entries = library.filter(
     (e) =>
       (group === "All" || group === e.group) &&
-      [e.model.name, e.group, e.model.solver, e.model.sample, e.study?.title, e.hint]
+      [e.model.name, e.group, e.model.solver, e.model.sample, e.study?.title, e.hint, e.name]
         .join(" ")
         .toLowerCase()
         .includes(term),
@@ -238,15 +232,11 @@ function gallery(group) {
   const grid = $("gallery");
   grid.replaceChildren();
   grid.classList.toggle("checks", libraryMode === "Checks");
-  grid.classList.toggle("flagshipGrid", featured);
-  if (featured) {
-    $("fieldKey").textContent = "Open a saved simulation, inspect its results and try the suggested experiment.";
-    if (entries.length)
-      $("galleryNote").textContent =
-        "Simulated data · each preview uses its own scale. The two inverse problems use synthetic observations.";
+  if (libraryMode === "Studies") {
+    $("fieldKey").textContent = "Configure a study or inspect its saved run. Reconstruction examples use synthetic observations.";
   }
   for (const e of entries) {
-    const { model, study } = e;
+    const { model, study, savedCase } = e;
     if (libraryMode === "Checks") {
       const row = document.createElement("details");
       const summary = document.createElement("summary");
@@ -279,24 +269,24 @@ function gallery(group) {
     }
     const shell = document.createElement("article");
     grid.append(shell);
-    const card = button(shell, "", () => {
-      if (featured) {
+    const openEntry = (inspect) => {
+      if (savedCase) {
         const tab = openProject(model, [], true);
         tab.feature = e;
         if (e.page === "Optimization") {
           tab.study = {
             ...structuredClone(e.settings),
-            rows: structuredClone(e.result),
-            status: "Saved run · MomentRT " + e.engine,
+            rows: inspect ? structuredClone(e.result) : [],
+            status: inspect ? "Saved run · MomentRT " + e.engine : "",
           };
           tab.group = "Studies";
         } else {
           tab.lab = {
             page: e.page,
             inputs: { [e.page]: structuredClone(e.settings) },
-            data: { [e.page]: { ...structuredClone(e.result), saved: true } },
+            data: inspect ? { [e.page]: { ...structuredClone(e.result), saved: true } } : {},
           };
-          tab.group = "Lab";
+          tab.group = "Studies";
         }
         activate(tab);
         return;
@@ -314,20 +304,21 @@ function gallery(group) {
         };
         select("Studies");
       }
-    });
+    };
+    const card = button(shell, "", () => openEntry(false));
     card.className = "model";
     card.style.setProperty("--category", model.solver === "P1" ? "#50d5ce" : "#ffad72");
     const info = document.createElement("small"),
       title = document.createElement("strong"),
       hint = document.createElement("span"),
       foot = document.createElement("span");
-    title.textContent = libraryMode === "Studies" ? study.title : model.name;
-    hint.textContent =
+    title.textContent = savedCase ? e.name : libraryMode === "Studies" ? study.title : model.name;
+    hint.textContent = savedCase ? e.hint :
       libraryMode === "Studies"
         ? model.name + " · " + study.spacing + " sweep" + (study.secondKey ? " · 2 parameters" : "")
         : e.hint;
     foot.className = "benchmark";
-    if (featured) {
+    if (savedCase) {
       const r = e.result;
       const round = (value) => Number(value.toPrecision(4));
       card.dataset.preview = e.view;
@@ -462,6 +453,7 @@ function gallery(group) {
         card.append(canvas);
       }
       card.append(info, title, hint, foot);
+      button(shell, "Inspect saved run", () => openEntry(true)).className="snapshot";
       continue;
     }
     foot.textContent =

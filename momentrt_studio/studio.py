@@ -3,6 +3,7 @@
 from __future__ import annotations
 from collections.abc import Callable
 from typing import Any, Literal
+import base64
 import copy
 import math
 import time
@@ -216,6 +217,12 @@ def evaluate(
         quality = 12 * (3 * volumes) ** (2 / 3) / np.sum(edges**2, axis=1)
         preview = {
             "figure": mesh.plot(max_edges=25000, show=False),
+            # Keep cell connectivity separate from the sampled wireframe. The
+            # boundary trace contains all nodes in the solver's original order.
+            "cellData": {
+                key: {"dtype": dtype, "bdata": base64.b64encode(values.astype("<" + dtype).tobytes()).decode("ascii")}
+                for key, dtype, values in (("nodes", "u4", cells), ("quality", "f4", quality), ("size", "f4", np.cbrt(volumes)))
+            },
             "stats": {
                 "nodes": node_count,
                 "elements": len(cells),
@@ -226,6 +233,29 @@ def evaluate(
                 "qualityMedian": float(np.median(quality)),
             },
         }
+        # Each internal face has exactly two owners. Keep it once only where
+        # their material labels differ, using the same centroid rule as P1.
+        interfaces = []
+        if sample.structures:
+            labels = sample.material_labels(points=vertices.mean(axis=1) * units.mm)
+            faces = np.sort(cells[:, ((0, 1, 2), (0, 1, 3), (0, 2, 3), (1, 2, 3))].reshape(-1, 3), axis=1)
+            keys = (faces[:, 0].astype(np.int64) * node_count + faces[:, 1]) * node_count + faces[:, 2]
+            order = np.argsort(keys)
+            first_face, second_face = order[:-1], order[1:]
+            paired = keys[first_face] == keys[second_face]
+            first_face, second_face = first_face[paired], second_face[paired]
+            left, right = labels[first_face // 4], labels[second_face // 4]
+            changed = left != right
+            owners = np.maximum(left[changed], right[changed])
+            triangles = faces[first_face[changed]]
+            for label in np.unique(owners):
+                indices = triangles[owners == label].astype("<u4")
+                interfaces.append({
+                    "name": sample.structures[label - 1].name,
+                    "inclusion": int(label - layer_count - 1) if label > layer_count else None,
+                    "indices": {"dtype": "u4", "bdata": base64.b64encode(indices.tobytes()).decode("ascii")},
+                })
+        preview["figure"].update_layout(meta={"interfaces": interfaces})
         preview["surface"] = points[mesh.faces["z_min"], :2].tolist()
         if action == "mesh":
             return preview

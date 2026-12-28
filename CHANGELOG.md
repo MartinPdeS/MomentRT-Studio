@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+- Show the active editor settings directly in the inspector. Search model commands from the top bar or with Ctrl/⌘ K.
+
+- Keep inspector visibility independent of window width and place its toggle at the lower edge.
+
+- Share the viewport toolbar and field view selector across both Studios.
+
+- Keep editor navigation on the left at every window size.
+
+- Keep component selection in Sample and place camera controls in the upper left. Use Results for fields.
+
+- Use shared Undo and Redo controls. Find validation under Checks and local exports under Python and Publish.
+
+- Show a single optional floor grid beneath 3D models. Keep orientation axes in the corner.
+- Use Graphite & Copper in the editor and gallery, with one camera toolbar for geometry and mesh views.
+- Place all 20 studies in one gallery. Use the shared theme, study navigation and top-right run actions.
+
+- Use shared workspace controls, with keyboard navigation and a two-row mobile toolbar.
+
 ## [0.10.0] - 2026-12-28
 
 - Explore eight editable flagship experiments with saved results, model-specific previews and reproducible synthetic targets.

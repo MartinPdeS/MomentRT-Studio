@@ -61,11 +61,6 @@ choiceObserver.observe($("editor"),{childList:true,subtree:true,attributeFilter:
 document.querySelectorAll("#editor select").forEach(showChoices);
 
 $("snapping").onchange = event => current.snap = event.target.value;
-$("gridSwitch").onclick = () => {
-  current.grid = !current.grid;
-  $("gridSwitch").setAttribute("aria-pressed",String(current.grid));
-  scene.draw();
-};
 for (const control of $("modelTools").querySelectorAll("[data-tool]")) {
   control.onclick = () => {
     current.tool = control.dataset.tool;
@@ -83,13 +78,7 @@ document.addEventListener("keydown",event=>{
   scene.draw();
 });
 
-$("sideView").onclick = () => meshDisplay.rig.focus("x");
-$("frameSwitch").onclick = () => {
-  current.frame = current.frame === false;
-  $("frameSwitch").setAttribute("aria-pressed", String(current.frame));
-  scene.draw();
-};
-$("captureView").onclick = () => {
+function captureViewport() {
   const mesh = !$("meshViewport").hidden;
   const host = mesh ? $("meshViewport") : $("views");
   const bounds = host.getBoundingClientRect();
@@ -111,4 +100,4 @@ $("captureView").onclick = () => {
       context.drawImage(layer, rect.left - bounds.left, rect.top - bounds.top, rect.width, rect.height);
   }
   ScientificStudio.downloadCanvas(sheet, current.view + ".png");
-};
+}

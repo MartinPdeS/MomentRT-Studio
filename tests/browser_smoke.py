@@ -27,6 +27,12 @@ try:
         page.locator("#filters").get_by_text("Inclusions", exact=True).click()
         page.locator(".model").filter(has_text="Two contrasts").click()
         page.wait_for_selector("#editor", timeout=5000)
+        page.locator("#sections").get_by_text("Sources", exact=True).click()
+        assert page.locator("#fields .objectRow").count() > 0
+        assert not page.locator("#modelTree, #treeHeader, #inspectorScroll > h3:visible").count()
+        page.get_by_role("button", name="Search model commands", exact=True).click()
+        page.locator("#query").wait_for()
+        page.keyboard.press("Escape")
         page.keyboard.press("Control+k")
         page.locator("#query").fill("2 inclusion")
         page.keyboard.press("Enter")
@@ -35,23 +41,50 @@ try:
         page.locator("#query").fill("sample")
         page.keyboard.press("Enter")
         assert page.evaluate("current.group === 'Sample'")
-        for width, height in [(390, 844), (1280, 720)]:
+        edge = page.locator(".grip")
+        edge.hover()
+        start = edge.bounding_box()
+        initial = page.locator("#inspector").bounding_box()["width"]
+        page.mouse.down()
+        page.mouse.move(start["x"] + start["width"]/2 - 60, start["y"] + start["height"]/2, steps=4)
+        page.mouse.up()
+        for width, height in [(800, 844), (390, 844), (1280, 720)]:
             page.set_viewport_size({"width": width, "height": height})
+            bounds = page.locator("#inspector").bounding_box()
+            assert bounds["width"] == initial + 60
+            assert bounds["y"] == page.locator("#viewport").bounding_box()["y"]
+            assert edge.is_visible()
             page.wait_for_function("""() => {
                 const rect = id => document.getElementById(id).getBoundingClientRect();
+                const toolbar = document.querySelector("#viewActions .viewport-tools").getBoundingClientRect();
                 const stage = rect("views"), footer = rect("statusbar");
                 return Math.abs(footer.bottom - innerHeight) <= 1 &&
                     rect("cube").left > stage.right - 100 &&
-                    rect("viewActions").bottom <= stage.bottom &&
-                    rect("viewActions").top >= stage.top && rect("viewActions").top < stage.top + 85 &&
+                    toolbar.bottom <= stage.bottom &&
+                    toolbar.top >= stage.top && toolbar.top <= stage.top + 12 &&
+                    toolbar.left <= stage.left + 12 && toolbar.right < rect("cube").left &&
                     rect("infoView").bottom <= footer.bottom &&
                     rect("nodeCount").right <= rect("cellCount").left;
             }""", timeout=5000)
+        edge.dblclick()
+        assert page.locator("#inspector").bounding_box()["width"] == initial
         assert page.locator("#fields .settingsCard").count() >= 2
-        page.click("#viewPresets")
-        page.locator("#viewChoices").get_by_text("Top", exact=True).click()
+        for kind in ("sources", "detectors", "spheres", "Sample"):
+            row = page.locator(f'.partList [data-kind="{kind}"]').first
+            row.click()
+            assert row.get_attribute("aria-pressed") == "true"
+            assert page.locator('#sections [aria-pressed=true]').inner_text() == "Sample"
+            assert page.locator("#fields .settingsCard").count() >= 2
+            assert page.evaluate("current.view === 'system' && current.selection === null")
+            assert page.evaluate("current.samplePart?.type ?? 'Sample'") == kind
+        page.click('#viewActions [data-axis="x"]')
+        page.wait_for_function("scene.az === 0 && scene.el === 0")
+        page.click("#perspective")
+        assert page.locator("#perspective").get_attribute("aria-checked") == "true"
+        page.click("#perspective")
+        page.click('#viewActions [data-axis="z"]')
         page.wait_for_function("scene.el === Math.PI / 2")
-        page.click("#iso")
+        page.click('#viewActions [data-axis="iso"]')
         page.wait_for_function("scene.el === 0.56")
         page.click("#consoleTab")
         assert page.is_visible("#activityDock")
@@ -149,11 +182,34 @@ try:
         mesh = page.get_by_label("Tetrahedral mesh", exact=True)
         mesh.wait_for()
         assert page.evaluate("meshDisplay.viewport.gl.info.render.lines > 0")
+        assert page.evaluate("""() => {
+            const boundary = current.plots.mesh.data.find(t=>t.name==='Sample boundary');
+            const faceCount = meshColumn(boundary.i).length;
+            return !meshDisplay.interior.visible && meshDisplay.wire.visible &&
+                meshDisplay.wire.geometry.attributes.position.count === 3*faceCount &&
+                meshDisplay.surfaces.filter(object=>object.isMesh).length === 2;
+        }""")
+        grid = page.get_by_role("button", name="Floor grid")
+        grid.click()
+        assert page.evaluate("meshDisplay.floor.every(line => line.visible)")
+        grid.click()
+        assert page.evaluate("meshDisplay.floor.every(line => !line.visible)")
         assert "tetrahedra" in page.inner_text("#cellCount")
-        page.locator("#meshViewport summary").click()
-        page.locator("#meshTilt").fill("45")
-        assert page.evaluate("meshDisplay.wire.material.clippingPlanes[0].normal.z > 0.7")
-        page.locator("#meshViewport summary").click()
+        choices = page.get_by_role("group", name="Mesh view", exact=True)
+        camera = page.locator(".studio-mesh-row .viewport-tools").bounding_box()
+        assert camera["y"] == choices.bounding_box()["y"]
+        assert camera["x"] + camera["width"] <= choices.bounding_box()["x"]
+        choices.get_by_role("button", name="Section").click()
+        page.wait_for_function("meshDisplay.interior.visible && !meshDisplay.wire.visible")
+        page.click('#meshSection [data-normal="Y"]')
+        page.get_by_label("Plane position").fill("20")
+        assert page.evaluate("meshDisplay.wire.material.clippingPlanes[0].normal.y === 1")
+        assert page.locator("#meshSection button").all_text_contents() == ["X", "Y", "Z"]
+        assert page.locator("#meshSection input").count() == 1
+        page.click('#meshSection [data-normal="Z"]')
+        assert page.evaluate("meshDisplay.wire.material.clippingPlanes[0].normal.z === 1")
+        choices.get_by_role("button", name="Full mesh").click()
+        assert page.locator(".studio-mesh-row .viewport-tools").bounding_box() == camera
         page.wait_for_function("meshDisplay.wire.material.clippingPlanes.length === 0")
         page.evaluate("window.meshBuffer = meshDisplay.wire.geometry.attributes.position")
         page.fill("[data-setting=step] input", "0.01")
@@ -162,20 +218,35 @@ try:
         assert page.evaluate("current.model.step") != 0.01
         assert page.evaluate("window.meshBuffer === meshDisplay.wire.geometry.attributes.position")
         assert mesh.is_visible()
-        page.click("#topView")
+        page.click('#viewActions [data-axis="z"]')
         page.wait_for_function("meshDisplay.rig.pose.eye.z === 2.4")
         mesh.hover()
         page.mouse.wheel(0, -120)
         page.wait_for_function("meshDisplay.viewport.camera.zoom > 1")
         pose = page.evaluate("meshDisplay.rig.pose")
-        page.click("#meshFace")
+        choices.get_by_role("button", name="Top face").click()
         page.wait_for_selector("#plot .scatterlayer")
-        page.click("#mesh3D")
+        choices.get_by_role("button", name="Full mesh").click()
         mesh.wait_for()
         assert page.evaluate("meshDisplay.rig.pose") == pose
         assert page.evaluate("window.meshBuffer === meshDisplay.wire.geometry.attributes.position")
-        page.click("#iso")
+        page.click('#viewActions [data-axis="iso"]')
         page.wait_for_function("meshDisplay.rig.pose.eye.x > 0 && Math.abs(meshDisplay.viewport.camera.zoom - 1) < 1e-12")
+        metrics = page.get_by_role("group", name="Mesh display")
+        for label, mode in (("Quality", "quality"), ("Cell size", "size")):
+            metrics.get_by_text(label, exact=True).click()
+            page.wait_for_function("key => meshDisplay.metric?.mode === key", arg=mode)
+            assert page.locator("#meshLegend").is_visible()
+            assert page.evaluate("meshDisplay.metric.values.length === current.plots.stats.elements")
+            assert page.evaluate("meshDisplay.metric.facecolor.length === meshDisplay.metric.triangles.length")
+        choices.get_by_role("button", name="Section").click()
+        page.wait_for_function("meshDisplay.slice?.geometry.attributes.position.count > 0")
+        choices.get_by_role("button", name="Top face").click()
+        page.wait_for_function("document.getElementById('plot').data.some(t=>t.fill==='toself' && t.line.width===0)")
+        choices.get_by_role("button", name="Full mesh").click()
+        metrics.get_by_text("Elements", exact=True).click()
+        page.wait_for_function("meshDisplay.metric === null")
+        assert not page.locator("#meshLegend").count()
         extra_fine = page.locator("#meshPresets").get_by_text("Extra Fine", exact=True)
         extra_fine.click()
         page.wait_for_function("!current.busy")
@@ -186,6 +257,12 @@ try:
         assert extra_fine.get_attribute("aria-pressed") == "false"
         page.locator("#run").click()
         page.wait_for_selector("#state:text-is('Solved')", timeout=95000)
+        field_views = page.get_by_role("group", name="Field view", exact=True)
+        for label in ("Single isosurface", "Volume"):
+            control = field_views.get_by_role("button", name=label, exact=True)
+            control.click()
+            assert control.get_attribute("aria-pressed") == "true"
+            assert page.is_visible("#isoBox") == (label == "Single isosurface")
         page.locator("#sceneButton").click()
         assert page.get_by_role("checkbox", name="Inclusion 1").is_checked()
         assert page.get_by_role("checkbox", name="Inclusion 2").is_checked()
@@ -228,6 +305,15 @@ try:
         assert page.input_value("[data-setting=radius] input") == "0.65"
         page.click("#undo")
         assert page.input_value("#contactType") == "fiber"
+        page.click("#redo")
+        assert page.input_value("[data-setting=radius] input") == "0.65"
+        page.click("#undo")
+        assert page.input_value("#contactType") == "fiber"
+        page.click("#publish")
+        assert page.locator("#publishResults").is_disabled()
+        with page.expect_download() as image:
+            page.click("#publishImage")
+        assert image.value.path().read_bytes().startswith(b"\x89PNG")
         page.click("#python")
         page.wait_for_selector("#reportDialog[open]")
         assert "def build_contacts(" in page.inner_text("#reportBody")
@@ -253,7 +339,10 @@ try:
         page.keyboard.press("Enter")
         assert page.input_value("[data-setting=sigma] input") == "5"
         page.locator("#sections").get_by_text("Mesh", exact=True).click()
-        page.locator("[data-setting=adapt] select + .shortChoices").get_by_role("button", name="Detector", exact=True).click()
+        adaptive = page.locator("#meshPresets").get_by_text("Adaptive", exact=True)
+        adaptive.click()
+        assert adaptive.get_attribute("aria-pressed") == "true"
+        assert page.input_value("[data-setting=adapt] select") == "Detector"
         page.fill("[data-setting=maxPasses] input", "3")
         page.keyboard.press("Enter")
         page.click("#run")
@@ -277,6 +366,7 @@ try:
         page.click("#stopStudy")
         page.wait_for_function("!current.study.running")
         assert page.evaluate("current.study.rows.length") < 3
+        page.click("#returnModel")
         page.locator("#sections").get_by_text("Mesh", exact=True).click()
         page.locator("[data-setting=adapt] select + .shortChoices").get_by_role("button", name="Manual", exact=True).click()
         page.locator("#sections").get_by_text("Studies", exact=True).click()
@@ -292,15 +382,16 @@ try:
         page.locator("#libraryModes").get_by_text("Studies", exact=True).click()
         page.locator("article").filter(has_text="Absorber depth").locator(".snapshot").click()
         page.wait_for_selector("#chart .main-svg")
+        page.locator("#studyNavigation").get_by_text("Samples").click()
+        assert page.is_visible("#runs") and not page.is_visible("#studyBoard")
         assert page.locator("#runs tbody tr").count() == 40
+        page.locator("#studyNavigation").get_by_text("Dashboard").click()
         page.select_option("#sampleView", "depth")
         page.check("#worstCase")
         page.locator("#studyBest button").click()
         assert page.input_value("#activePoint") == "39"
         page.click("#keepPlan")
-        page.click("#treeButton")
-        page.wait_for_selector("#modelTree button:has-text('Absorber depth')")
-        page.keyboard.press("Escape")
+        page.locator("#planList").get_by_role("button", name=page.input_value("#planTitle"), exact=True).wait_for()
         with page.expect_download() as save:
             page.click("#save")
         saved = save.value.path()
@@ -338,21 +429,21 @@ try:
         page.locator("#gallery .model").first.click()
         page.locator("#sections").get_by_text("Lab", exact=True).click()
         page.locator("#lab nav").get_by_text("Instrument").click()
-        page.click("#labControls .labRun")
+        page.click("#labRun")
         page.wait_for_selector("#lab table")
         assert "In range" in page.inner_text("#lab")
         page.locator("#lab nav").get_by_text("Reconstruction").click()
         page.fill("#labControls textarea", "38,0.01")
-        page.click("#labControls .labRun")
+        page.click("#labRun")
         page.wait_for_selector("#lab table")
         assert "Re-solved" in page.inner_text("#lab")
         page.locator("#labControls").get_by_role("button", name="XZ bins").click()
-        page.click("#labControls .labRun")
+        page.click("#labRun")
         page.wait_for_selector("#lab table")
         assert "Underdetermined" in page.inner_text("#lab")
         assert page.evaluate('document.querySelector("#lab .labChart").data[0].z.length') == 3
         page.locator("#lab nav").get_by_text("Materials").click()
-        page.click("#labControls .labRun")
+        page.click("#labRun")
         page.wait_for_selector("#lab .labChart")
         page.locator("#sections").get_by_text("Studies", exact=True).click()
         page.get_by_role("button", name="Optimization", exact=True).click()
@@ -384,16 +475,18 @@ try:
           return trials.includes(0) && trials.length<=100;
         }""")
         page.click("#back")
-        page.click("#browseFlagships")
-        assert page.locator("#gallery .model").count() == 8
+        page.click("#browseStudies")
+        assert page.locator("#gallery .model").count() == 20
+        assert page.get_by_text("Flagships", exact=True).count() == 0
         for index in range(8):
-            page.locator("#gallery .model").nth(index).click()
+            page.locator("#gallery .snapshot").nth(12 + index).click()
+            assert page.evaluate("current.group === 'Studies'")
             assert page.evaluate("current.feature.name === current.model.name")
-            if page.evaluate("current.group === 'Lab'"):
+            if page.is_visible("#lab"):
                 assert page.is_visible("#lab .caseGuide")
                 assert page.evaluate("current.lab.data[current.lab.page].saved")
                 if index == 0:
-                    page.click("#labControls .labRun")
+                    page.click("#labRun")
                     page.wait_for_function("!current.labController", timeout=95000)
                     assert page.evaluate("Math.abs(current.lab.data.Reconstruction.fit.changes[2] - 0.003) < 0.00005")
             else:

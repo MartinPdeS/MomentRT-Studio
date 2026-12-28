@@ -130,7 +130,13 @@ function renderLab() {
   root.replaceChildren();
   controls.replaceChildren();
   const nav = labNode(root, "nav", "");
-  for (const key of Object.keys(labPages))
+  const caseStudy = tab.group === "Studies";
+  root.classList.toggle("caseStudy",caseStudy);
+  root.classList.remove("samples");
+  if (caseStudy) {
+    nav.remove();
+    studyNavigation(root,$("studyNavigation"),renderLab);
+  } else for (const key of Object.keys(labPages))
     button(
       nav,
       key,
@@ -292,7 +298,7 @@ function renderLab() {
     const v = { ...values };
     const data = (lab.data[page] = {});
     const refresh = () => {
-      if (current === tab && tab.group === "Lab" && tab.lab === lab) renderLab();
+      if (current === tab && !$("lab").hidden && tab.lab === lab) renderLab();
     };
     const solve = async (model, method = "measure") => {
       const r = await evaluate({ model, controller }, method, "D1");
@@ -455,9 +461,10 @@ function renderLab() {
       refresh();
     }
   };
-  button(controls, action, () => run()).disabled = busy || tab.busy;
-  controls.lastChild.className = "labRun";
-  if (busy) button(controls, "Stop " + lab.running, () => tab.labController.abort());
+  ScientificStudio.mountSolve($("labActions"), {
+    id:"labRun", label:caseStudy ? "Start run" : action, busy, blocked:!!tab.busy,
+    action:()=>busy ? tab.labController?.abort() : run(),
+  });
   const d = lab.data[page];
   if (tab.feature?.page === page) {
     const feature = tab.feature;

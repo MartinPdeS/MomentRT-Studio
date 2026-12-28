@@ -1,6 +1,11 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
+ScientificStudio.installStudio("momentrt-theme");
+ScientificStudio.mountStart($("startControl"));
+ScientificStudio.mountFiles($("projectFiles"));
+ScientificStudio.mountTheme($("themeHost"));
 const icons = {
+  search: "M20 20l-5-5M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0",
   up: "M5 15L12 8L19 15",
   down: "M5 9L12 16L19 9",
   layers: "M12 3 2 8l10 5 10-5-10-5Zm-10 9 10 5 10-5M2 16l10 5 10-5",
@@ -181,19 +186,15 @@ function notify(text) {
   clearTimeout(timeout);
   timeout = setTimeout(() => ($("notice").hidden = true), 4000);
 }
-$("actions").insertBefore($("theme"),$("undo"));
+
 $("examples").onclick=()=>home(true);
-for(const [id,mode] of [["browseFlagships","Flagships"],["browseStudies","Studies"],["browseChecks","Checks"],["favorites","Favorites"]]){
+for(const [id,mode] of [["browseStudies","Studies"],["browseChecks","Checks"],["favorites","Favorites"]]){
   $(id).onclick=()=>{libraryMode=mode;$("findExperiment").value="";gallery("All");$("libraryModes").scrollIntoView({block:"nearest"})};
 }
-for(const btn of document.querySelectorAll("[data-camera]")){
-  btn.onclick=()=>$("meshViewport").hidden?scene.reset(btn.dataset.camera):meshDisplay.rig.focus(btn.textContent.toLowerCase());
-}
 function home(show) {
-  if(show)document.querySelector("header").append($("theme"));
-  else $("actions").insertBefore($("theme"),$("undo"));
+  if(show)document.querySelector("header").append($("themeHost"));
+  else $("historyControl").before($("themeHost"));
   $("home").hidden = !show;
-  $("mark").hidden = !show;
   $("back").disabled = show;
   $("editor").hidden = show;
   $("actions").hidden = show;
@@ -305,8 +306,7 @@ function openProject(input, plans = [], background = false) {
 
     selected: new Set(),
     state: "Ready",
-    undo: [],
-    redo: [],
+    edits: new ScientificStudio.EditHistory(60),
     panel: "Energy",
   };
   tabs.push(tab);
@@ -324,6 +324,8 @@ function select(type, index = 0, changeView = true, view = "system") {
     current.tool = "move";
     current.measurePoints = [];
   }
+  if(type === "Studies" && current.group !== "Studies")
+    current.returnModel = [current.selection || current.group,current.index,true,current.view];
   current.group = types[type] || type;
   current.selection = types[type] ? type : null;
   current.index = index;
@@ -336,11 +338,9 @@ function select(type, index = 0, changeView = true, view = "system") {
   if (changeView) display(current.view);
   else scene.draw();
 }
-$("undo").onclick = () => restore("undo", "redo");
-$("redo").onclick = () => restore("redo", "undo");
 $("copyTab").onclick = () => openProject({ ...current.model, name: current.model.name + " copy" });
 document.addEventListener("keydown", (event) => {
-  if ($("editor").hidden || event.target.matches("input,select") || !(event.ctrlKey || event.metaKey)) return;
+  if ($("editor").hidden || event.target.matches("input,select,textarea") || event.target.isContentEditable || !(event.ctrlKey || event.metaKey)) return;
   if (document.querySelector("dialog[open]")) return;
   if (event.key.toLowerCase() === "z") {
     event.preventDefault();
@@ -351,10 +351,18 @@ document.addEventListener("keydown", (event) => {
     $("save").click();
   }
 });
+function inspectSamplePart(type, index) {
+  current.samplePart = type === "Sample" ? null : {type, index};
+  for (const row of $("fields").querySelectorAll(".partList button")) {
+    row.setAttribute("aria-pressed", String(row.dataset.kind === type && Number(row.dataset.index) === index));
+  }
+  scene.draw();
+}
 const scene = new Workbench(
   $("scene"),
   (type, index) => {
     if (current.group === "Results" && type === "detectors") chooseDetector(index);
+    else if (current.group === "Sample") inspectSamplePart(type, index);
     else select(type, index, false);
   },
   (obj, item) => {
@@ -463,26 +471,77 @@ function meshSummary() {
    .join("")}</div>`,
   );
 }
+let nextTabId=0;
 function renderTabs() {
-  $("tabs").replaceChildren();
-  for (const tab of tabs) {
-    const row = document.createElement("div");
-    row.className = "row";
-    $("tabs").append(row);
-    button(row, (tab.dirty ? "• " : "") + (tab.queueIndex ? "#"+tab.queueIndex+" · " : "") + tab.model.name, () => activate(tab), current === tab);
-    button(row, "×", () => {
-      if (tab.dirty && !confirm("Close without saving changes?")) return;
+  ScientificStudio.mountProjects($("tabs"),{tabs:tabs.map(tab=>({
+    id:tab.uiId??=++nextTabId,
+    name:(tab.queueIndex?"#"+tab.queueIndex+" · ":"")+tab.model.name,
+    active:tab===current,dirty:!!tab.dirty,
+    activate:()=>activate(tab),close:()=>{
+      if(tab.dirty&&!confirm("Close without saving changes?"))return;
       tab.controller?.abort();
       tab.labController?.abort();
       tab.study?.controller?.abort();
       tab.result?.matrixController?.abort();
       tab.study?.resume?.();
       meshDisplay.close(tab);
-      tabs = tabs.filter((t) => t !== tab);
-      activate(tab === current ? tabs.at(-1) : current);
-    }).title = "Close project";
-  }
-  $("tabs").querySelector("[aria-pressed]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+      tabs=tabs.filter(t=>t!==tab);
+      activate(tab===current?tabs.at(-1):current);
+    }
+  }))});
+  $("tabs").querySelector('[aria-pressed="true"]')?.scrollIntoView({block:"nearest",inline:"nearest"});
+}
+function renderViewportTools() {
+  const mesh = current.view === "mesh";
+  const host = mesh ? $("meshViews") : $("camera");
+  if ($("viewActions").parentNode !== host) host.append($("viewActions"));
+  ScientificStudio.mountViewport($("viewActions"), {
+    mesh: mesh ? {
+      camera: !$("meshViewport").hidden,
+      choices: [
+        ["Full mesh", "Inspect the outer surface and material interfaces. Use Section to see interior edges."],
+        ["Top face", "Inspect the surface triangles around sources and detectors."],
+        ["Section", "Inspect the mesh on a movable section plane."],
+      ].map(([label, help]) => ({
+        label, help, active: (current.meshView ?? "Full mesh") === label,
+        run: () => {
+          current.meshView = label;
+          display("mesh");
+        },
+      })),
+    } : undefined,
+    floating: true,
+    focus: axis => {
+      if (mesh) meshDisplay.rig.focus(axis);
+      else scene.reset({x:"right", y:"front", z:"top", iso:"iso"}[axis]);
+    },
+    perspective: mesh ? undefined : {
+      id:"perspective", active:!!scene.perspectiveEnabled,
+      run:() => {
+        scene.perspectiveEnabled = !scene.perspectiveEnabled;
+        renderViewportTools();
+        scene.draw();
+      },
+    },
+    floor: {
+      id:"gridSwitch", active:!!current.grid,
+      run:() => {
+        current.grid = !current.grid;
+        renderViewportTools();
+        if (mesh) meshDisplay.showFloor(current.grid);
+        else scene.draw();
+      },
+    },
+    frame: mesh ? undefined : {
+      id:"frameSwitch", active:current.frame !== false,
+      run:() => {
+        current.frame = current.frame === false;
+        renderViewportTools();
+        scene.draw();
+      },
+    },
+    snapshot:{id:"captureView",run:captureViewport},
+  });
 }
 function render() {
   try {
@@ -497,87 +556,85 @@ function render() {
   const { model, group, result, busy } = current;
   if (result?.grid && current.solvedModel) current.solvedModel = structuredClone(model);
   renderTabs();
-  $("treeButton").replaceChildren();
-  $("treeButton").insertAdjacentHTML("afterbegin",icon("layers"));
-  $("treeButton").append(model.name);
   statusLine();
   $("state").textContent = current.state;
-  $("cancel").hidden = !current.controller;
-  $("run").classList.toggle("running", !!current.controller);
-  $("diagnostics").classList.toggle("outdated", !!current.previous && !result?.grid);
-  $("run").disabled = $("check").disabled = !!busy;
+  ScientificStudio.mountSolve($("solveControl"),{
+    id:"run",label:"Solve",busy:!!current.controller,blocked:busy,
+    action:()=>current.controller ? current.controller.abort() : compute("solve")
+  });
 
-  $("undo").disabled = busy || !current.undo.length;
-  $("redo").disabled = busy || !current.redo.length;
+
+  ScientificStudio.mountHistory($("historyControl"), {
+    canUndo: !busy && current.edits.past.length > 0,
+    canRedo: !busy && current.edits.future.length > 0,
+    step: restore,
+  });
   const fields = $("fields"),
     type = current.selection,
     idx = current.index;
   const target = type ? model[type][idx] : model;
   $("modelTools").hidden = !["Sample","Source","Detector","Inclusion"].includes(group);
   $("snapping").value = current.snap ?? "Off";
-  $("gridSwitch").setAttribute("aria-pressed", String(!!current.grid));
-  $("frameSwitch").setAttribute("aria-pressed", String(current.frame !== false));
+  renderViewportTools();
   for (const control of $("modelTools").querySelectorAll("[data-tool]")) {
     control.setAttribute("aria-pressed", String(control.dataset.tool === (current.tool ?? "move")));
     control.disabled = busy && control.dataset.tool !== "measure";
   }
   const sections = $("sections");
-  sections.replaceChildren();
-  for (const key of ["Sample", "sources", "detectors", "spheres", "Mesh", "Solver", "Results", "Studies", "Lab"]) {
-    const waypoint={Sample:"Model",Mesh:"Compute",Results:"Analyze"}[key];
-    if(waypoint){
-      const label=document.createElement("small");
-      label.textContent=waypoint;
-      sections.append(label);
+  const stages = [
+    ["Sample","geometry","Model"],["sources","source"],["detectors","detector"],["spheres","inclusion"],
+    ["Mesh","mesh","Compute"],["Solver","solver"],["Results","results","Analyze"],["Studies","studies"],["Lab","lab"],
+  ];
+  const utilities = [
+    {key:"Diagnostics",label:"Checks",icon:"checks",utility:true},
+    {key:"Queue",label:"Runs",icon:"queue",utility:true},
+  ];
+  ScientificStudio.mountNavigation(sections,{
+    active:type || group,
+    exports:{python:showPython,publish:showPublish},
+    items:[...stages.map(([key,icon,section])=>({
+      key,icon,section,label:types[key]?types[key]+"s":key,disabled:key==="Results"&&!result,
+      help:groups[types[key]||key]?.[2]
+    })),...utilities],
+    select:key=>{
+      if(key==="Diagnostics"||key==="Queue"){current.dock=key;updateActivity();return}
+      select(key,key===type?idx:0,key!=="Lab",key==="Results"&&result?.grid?"solve":"system");
     }
-    const title = types[key] || key;
-    const tab = button(
-      sections,
-      types[key] ? title + "s" : title,
-      () => {
-        const view = key === "Results" && result?.grid ? "solve" : "system";
-        select(key, key === type ? idx : 0, key !== "Lab", view);
-      },
-      title === group,
-    );
-    tab.insertAdjacentHTML("afterbegin", icon(groups[title][0]));
-    if (key === "Results") tab.disabled = !result;
-  }
-  for(const [name,glyph,action] of [
-    ["Checks","check",()=>{current.dock="Diagnostics";updateActivity()}],
-    ["Runs","clock",()=>{current.dock="Queue";updateActivity()}],
-    ["Python","code",()=>$("python").click()]
-  ]){
-    const tool=button(sections,name,action);
-    tool.className="railAction";
-    tool.insertAdjacentHTML("afterbegin",icon(glyph));
-  }
+  });
   $("fieldCard").hidden=group!=="Results"||!result?.grid;
   $("viewportBar").dataset.mode=group;
-  sections.querySelector("[aria-pressed]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  sections.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
   fields.classList.toggle("measurements", group === "Results" && !!result?.grid);
   const sceneMenu = $("sceneMenu");
   $("sceneButton").hidden = group !== "Results" || !result?.grid;
   if ($("sceneButton").hidden && sceneMenu.matches(":popover-open")) sceneMenu.hidePopover();
   sceneMenu.replaceChildren();
   $("meshDock").replaceChildren();
-  const studying = group === "Studies";
+  if (group !== "Studies") $("studySetup").setAttribute("aria-expanded","false");
+  $("editor").classList.toggle("studyWorkspace", group === "Studies");
+  renderInspectorToggle();
+  $("studyToolbar").hidden = group !== "Studies";
+  const caseStudy = group === "Studies" && current.feature && !current.study && current.lab;
+  const studying = group === "Studies" && !caseStudy;
   $("workspace").classList.toggle("studying", studying);
   $("study").hidden = $("studyControls").hidden = !studying;
-  const labOpen = group === "Lab";
+  const labOpen = group === "Lab" || !!caseStudy;
+  if (caseStudy) current.lab.page = current.feature.page;
   $("workspace").classList.toggle("labOpen", labOpen);
   $("lab").hidden = $("labControls").hidden = !labOpen;
-  $("fields").hidden = $("run").hidden = $("check").hidden = studying || labOpen;
+  $("fields").hidden = studying || labOpen;
+  $("solveControl").hidden = (studying || labOpen) && !current.controller;
+  $("studyActions").hidden = !studying || !!current.controller;
+  $("labActions").hidden = !labOpen || !!current.controller;
   if (labOpen) {
     $("heading").parentElement.hidden = false;
-    $("visibility").hidden = $("outputs").hidden = true;
+    $("outputs").hidden = true;
     renderLab();
     return;
   }
   if (studying) {
     $("heading").parentElement.hidden = false;
     $("heading").textContent = "Parameter study";
-    $("visibility").hidden = true;
     renderStudy();
     return;
   }
@@ -600,37 +657,25 @@ function render() {
   const fluence = current.view === "solve";
   const scalar = !$("outputs").hidden && (fluence || ["adjoint", "banana"].includes(current.view));
   $("displayTools").hidden = !scalar;
-  $("renderModes").replaceChildren();
+  const mode = fluence ? model.view : "volume";
+  const activeMode = mode === "volume" && current.surfaces?.[current.view] ? "single" : mode;
+  ScientificStudio.mountFieldViews($("renderModes"), scalar ? [
+    ["volume", "Volume", "View the field throughout the volume."],
+    ["single", "Single isosurface", "Inspect one threshold and adjust its value."],
+    ...(fluence ? [
+      ["isosurfaces", "Isosurfaces", "Compare several fluence levels."],
+      ["slices", "Slices", "Inspect three central slices of the fluence field."],
+    ] : []),
+  ].map(([key,label,help])=>({label,help,active:key===activeMode,run:()=>showFieldView(key)})) : []);
   if (scalar) {
-    const select = $("fieldDisplay");
-    for (const option of select.options)
-      option.hidden = option.disabled = !fluence && ["slices", "isosurfaces"].includes(option.value);
-    const mode = fluence ? model.view : "volume";
-    select.value = mode === "volume" && current.surfaces?.[current.view] ? "single" : mode;
-    for(const option of select.options)if(!option.disabled)
-      button($("renderModes"),option.textContent,()=>{select.value=option.value;select.onchange()},select.value===option.value);
     $("contrast").hidden = !model.spheres.length || mode !== "volume";
     $("layerEffect").hidden = model.sample === "Uniform" || mode !== "volume";
     for (const control of document.querySelectorAll("[data-effect]"))
       control.setAttribute("aria-pressed", String(result.effect === control.dataset.effect));
-    $("isoBox").hidden = select.value !== "single";
+    $("isoBox").hidden = activeMode !== "single";
     $("isoValue").value = current.thresholds?.[current.view] ?? "";
   }
-  $("heading").textContent = type ? group+"s" : group==="Sample"?"Geometry":group;
-  $("heading").parentElement.hidden = false;
-  const visibility = $("visibility");
-  visibility.hidden = group !== "Sample";
-  if (!visibility.hidden) {
-    const id = type ? type + idx : "Sample";
-    const hidden = current.hidden.has(id);
-    visibility.textContent = hidden ? "Show in 3D" : "Hide in 3D";
-    visibility.onclick = () => {
-      if (hidden) current.hidden.delete(id);
-      else current.hidden.add(id);
-      render();
-      scene.draw();
-    };
-  }
+  $("heading").parentElement.hidden = true;
   fields.replaceChildren();
   if(group==="Sample"){
     const parts=document.createElement("section");
@@ -638,10 +683,14 @@ function render() {
     const title=document.createElement("strong");
     title.textContent="Model components";
     parts.append(title);
+    const part = current.samplePart;
+    if (part && !model[part.type]?.[part.index]) current.samplePart = null;
     for(const [key,items] of [["Sample",[model]],["sources",model.sources],["detectors",model.detectors],["spheres",model.spheres]]){
       for(const [index,item] of items.entries()){
-        const name=key==="Sample"?"Domain":types[key]+" "+(index+1);
-        const row=button(parts,name,()=>select(key,index),key==="Sample");
+        const name=key==="Sample"?"Domain":item.label || types[key]+" "+(index+1);
+        const row=button(parts,name,()=>inspectSamplePart(key,index));
+        row.dataset.index=index;
+        row.setAttribute("aria-pressed", String(key===(current.samplePart?.type ?? "Sample") && index===(current.samplePart?.index ?? 0)));
         row.insertAdjacentHTML("afterbegin",icon(groups[types[key]||key][0]));
         row.dataset.kind=key;
       }
@@ -863,20 +912,51 @@ function render() {
         const selected = sizes.findIndex(
           ([step, contact]) => step === model.step && (!local || contact === model.contactStep),
         );
-        $("meshDock").append(presets);
+        const dock = $("meshDock");
+        const modes = document.createElement("div");
+        modes.id = "meshMetrics";
+        modes.setAttribute("role","group");
+        modes.setAttribute("aria-label","Mesh display");
+        dock.append(modes, presets);
+        for (const [mode, title, help] of [
+          ["wire","Elements","Show mesh edges on the sample and material boundaries."],
+          ["quality","Quality","Color each tetrahedron by mean ratio. A regular tetrahedron scores 1."],
+          ["size","Cell size","Show the cube root of tetrahedron volume in millimeters."],
+        ]) {
+          const control = button(modes,title,() => {
+            current.meshMetric = mode;
+            for (const choice of modes.children) choice.setAttribute("aria-pressed", String(choice === control));
+            display("mesh");
+          });
+          control.dataset.help = help;
+          control.setAttribute("aria-pressed",String((current.meshMetric ?? "wire") === mode));
+        }
+        const adaptive = model.solver === "P1" && model.adapt === "Detector";
         for (const [i, {name,path}] of ScientificStudio.meshPresets.entries()) {
           const [step, contactStep] = sizes[i];
           const pick = button(presets, name, () => {
-            if (i === selected || current.busy) return;
-            previewSizing(local ? {step,contactStep} : {step});
+            if ((i === selected && !adaptive) || current.busy) return;
+            previewSizing({step, ...(local ? {contactStep} : {}), adapt:"Manual"});
           });
-          pick.setAttribute("aria-pressed", String(i === selected));
+          pick.setAttribute("aria-pressed", String(!adaptive && i === selected));
           pick.disabled = !!busy;
           pick.title = name + " · " + step + " mm" + (local ? " / " + contactStep + " mm at contacts" : "");
           pick.insertAdjacentHTML(
             "afterbegin",
             `<svg viewBox="-1 -1 32 32" width="19" height="19" aria-hidden="true"><path d="${path}" stroke="currentColor" fill="none" stroke-width="1.25"/></svg>`,
           );
+        }
+        if (model.solver === "P1") {
+          const pick = button(presets,"Adaptive",() => {
+            if (adaptive || current.busy) return;
+            remember();
+            model.adapt = "Detector";
+            edited();
+          });
+          pick.disabled = !!busy;
+          pick.setAttribute("aria-pressed",String(adaptive));
+          pick.title = pick.dataset.help = "Refine during Solve until detector readings converge or the pass or node limit is reached.";
+          pick.insertAdjacentHTML("afterbegin", '<svg viewBox="0 0 32 32" width="19" height="19" aria-hidden="true"><path d="M1 1H31V31H1ZM1 1L31 31M1 31L31 1M1 16H31M16 1V31M1 16L16 1M1 8H8V1M1 8L8 1" stroke="currentColor" fill="none"/></svg>');
         }
       }
       if (key === "refine") fields.insertAdjacentHTML("beforeend", "<h5>Contact refinement</h5>");
@@ -1430,6 +1510,7 @@ function download(name, content, type) {
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
 async function display(view) {
+  $("views").dataset.studioStage = view === "system" ? "geometry" : "field";
   const tab = current,
     plots = tab.plots;
   tab.view = view;
@@ -1437,12 +1518,11 @@ async function display(view) {
   tab.threshold = tab.thresholds?.[view] ?? null;
   scene.unpair();
   $("meshViewport").hidden = true;
-  $("perspective").hidden = false;
+  renderViewportTools();
   $("views").prepend($("camera"));
   if (tab.group === "Studies") return;
   $("meshViews").hidden = view !== "mesh";
-  $("meshFace").setAttribute("aria-pressed", String(!!tab.topMesh));
-  $("mesh3D").setAttribute("aria-pressed", String(!tab.topMesh));
+  $("meshSection").hidden = tab.meshView !== "Section";
   const request = ++tab.displayRequest;
   const active = () => current === tab && tab.plots === plots && tab.view === view && tab.displayRequest === request;
   $("message").textContent = "";
@@ -1578,6 +1658,7 @@ async function display(view) {
       if (view === "mesh") {
         if (!plots.mesh) {
           plots.mesh = data.figure;
+          plots.cellData = data.cellData;
           plots.stats = data.stats;
           plots.surface = data.surface;
         }
@@ -1585,16 +1666,15 @@ async function display(view) {
       } else plots[view] = data.figure;
     }
     if (!active()) return;
-    if (view === "mesh" && !tab.topMesh) {
+    const metric = view === "mesh" ? meshMetricMap(tab) : null;
+    if (view === "mesh" && tab.meshView !== "Top face") {
       try {
         const renderer = await import("/studio-renderer.js");
         if (!active()) return;
         $("plot").hidden = true;
         $("meshViewport").hidden = false;
-        meshDisplay.show(renderer, tab);
-        $("camera").hidden = false;
-        $("perspective").hidden = true;
-        $("meshViewport").prepend($("camera"));
+        meshDisplay.show(renderer, tab, metric);
+        renderViewportTools();
         $("message").textContent = "";
         return;
       } catch (error) {
@@ -1696,12 +1776,29 @@ async function display(view) {
       const edges = data.find((trace) => trace.name === "Tetrahedral edges");
       edges.line.color = document.documentElement.classList.contains("light") ? "#126697" : "#6bbcff";
       edges.opacity = 0.28;
-      data[0].opacity = 0.07;
+      data[0].opacity = metric ? 1 : 0.07;
+      if (metric) data[0].facecolor = metric.facecolor;
       layout.showlegend = false;
       layout.scene.aspectmode = "data";
       layout.scene.camera = { projection: { type: "orthographic" }, eye: { x: 1.55, y: 1.55, z: 1.35 } };
       layout.title.text = layout.title.text.split("; ").at(-1);
-      if (tab.topMesh) {
+      if (tab.meshView !== "Top face" && tab.meshView !== "Section") {
+        // Keep the Plotly fallback consistent with the WebGL surface view.
+        const {shells}=meshShells(plots.mesh,tab.model,edges.line.color,metric);
+        data.length = metric ? 1 : 0;
+        layout.title.text="Surface mesh";
+        for (const shell of shells) {
+          const x=[],y=[],z=[];
+          for (let i=0;i<shell.segments.length;i+=6) {
+            const s=shell.segments;
+            x.push(s[i],s[i+3],null);
+            y.push(s[i+1],s[i+4],null);
+            z.push(tab.model.depth/2-s[i+2],tab.model.depth/2-s[i+5],null);
+          }
+          data.push({...edges,x,y,z,opacity:shell.opacity,line:{...edges.line,color:shell.color}});
+        }
+      }
+      if (tab.meshView === "Top face") {
         const x = [],
           y = [];
         for (const triangle of plots.surface) {
@@ -1713,6 +1810,23 @@ async function display(view) {
           y.push(null);
         }
         data.length = 0;
+        if (metric) {
+          const patches=new Map();
+          metric.triangles.forEach((face,i)=>{
+            if (!face.every(j=>metric.points[j][2]===tab.model.depth/2)) return;
+            const fillcolor=metric.facecolor[i];
+            if (!patches.has(fillcolor)) patches.set(fillcolor,{type:"scatter",mode:"lines",x:[],y:[],
+              line:{width:0},fill:"toself",fillcolor,hoverinfo:"skip"});
+            const patch=patches.get(fillcolor);
+            for (const j of face) {
+              patch.x.push(metric.points[j][0]);
+              patch.y.push(metric.points[j][1]);
+            }
+            patch.x.push(null);
+            patch.y.push(null);
+          });
+          data.push(...patches.values());
+        }
         data.push({
           type: "scatter",
           mode: "lines",
@@ -1791,6 +1905,7 @@ async function compute(action, tab = current) {
       else if (tab.panel === "Convergence") tab.panel = "Energy";
       tab.plots = {};
       tab.plots.mesh = result.mesh.figure;
+      tab.plots.cellData = result.mesh.cellData;
       tab.plots.stats = result.mesh.stats;
       tab.plots.surface = result.mesh.surface;
       tab.plots.solve = result.figure;
@@ -1848,9 +1963,8 @@ for (const control of document.querySelectorAll("[data-effect]"))
     render();
     display(tab.view);
   };
-$("fieldDisplay").onchange = () => {
-  const tab = current,
-    mode = $("fieldDisplay").value;
+function showFieldView(mode) {
+  const tab = current;
   (tab.surfaces ??= {})[tab.view] = mode === "single";
   if (tab.view === "solve") {
     const preference = mode === "single" ? "volume" : mode;
@@ -1865,45 +1979,33 @@ $("fieldDisplay").onchange = () => {
   }
   render();
   display(tab.view);
-};
+}
 $("isoValue").oninput = () => {
   const value = $("isoValue").value.trim() ? Number($("isoValue").value) : NaN;
   current.threshold = Number.isFinite(value) ? value : null;
   (current.thresholds ??= {})[current.view] = current.threshold;
   scene.draw();
 };
-$("run").onclick = () => compute("solve");
-$("check").onclick = () => compute("validate");
-$("meshFace").onclick = () => {
-  current.topMesh = true;
-  display("mesh");
-};
-$("mesh3D").onclick = () => {
-  current.topMesh = false;
-  display("mesh");
-};
-$("iso").onclick = () => $("meshViewport").hidden ? scene.reset() : meshDisplay.rig.focus("iso");
-$("topView").onclick = () => $("meshViewport").hidden ? scene.reset("top") : meshDisplay.rig.focus("z");
-$("front").onclick = () => $("meshViewport").hidden ? scene.reset("front") : meshDisplay.rig.focus("y");
+
 new ResizeObserver(() => {
   if ($("plot").data && $("plot").clientWidth) Plotly.Plots.resize($("plot"));
 }).observe($("plot"));
-function theme(light) {
-  document.documentElement.classList.toggle("light", light);
-  $("theme").innerHTML = icon(light ? "moon" : "sun");
-  if (current?.group === "Studies") renderStudy();
-  else if (current) {
+window.addEventListener("studio-theme", () => {
+  if (!current || $("editor").hidden) return;
+  if (!$("lab").hidden) renderLab();
+  else if (current.group === "Studies") renderStudy();
+  else {
     dashboard();
     display(current.view);
   }
-}
-theme(ScientificStudio.readLightTheme("momentrt-theme"));
-$("theme").onclick = () => {
-  const light = !document.documentElement.classList.contains("light");
-  ScientificStudio.saveTheme("momentrt-theme", light);
-  theme(light);
-};
+});
 $("back").onclick = () => home(true);
+$("studySetup").onclick = () => {
+  const opening = $("studySetup").getAttribute("aria-expanded") !== "true";
+  $("studySetup").setAttribute("aria-expanded",String(opening));
+  if (!opening) render();
+};
+$("returnModel").onclick = () => select(...(current.returnModel ?? ["Sample"]));
 $("resume").onclick = () => activate(current);
 document
   .querySelectorAll(".new")
@@ -1994,20 +2096,31 @@ $("sceneMenu").addEventListener("beforetoggle", (event) => {
 new ResizeObserver(() => {
   if ($("sceneMenu").matches(":popover-open")) positionSceneMenu();
 }).observe($("sceneButton").parentElement);
-$("inspectorToggle").onclick = () => {
-  const focus = $("workspace").classList.toggle("focus");
-  const toggle = $("inspectorToggle");
-  toggle.title = focus ? "Show inspector" : "Hide inspector";
-  toggle.setAttribute("aria-label", toggle.title);
-  toggle.setAttribute("aria-expanded", String(!focus));
-};
+function renderInspectorToggle() {
+  const open = !$("workspace").classList.contains("focus");
+  ScientificStudio.mountInspectorToggle($("inspectorHandle"), {
+    id:"inspectorToggle", panel:"inspector", open, left:current.group === "Studies",
+    label:open ? "Hide inspector" : "Show inspector",
+    toggle:() => {
+      $("workspace").classList.toggle("focus");
+      renderInspectorToggle();
+    },
+  });
+}
 const grip = document.querySelector(".grip");
-grip.onpointerdown = (e) => grip.setPointerCapture(e.pointerId);
-grip.onpointermove = (e) => {
-  if (!grip.hasPointerCapture(e.pointerId)) return;
-  const width = Math.min(innerWidth * 0.4, Math.max(270, innerWidth - e.clientX));
-  $("workspace").style.setProperty("--inspector-width", width + "px");
+grip.onpointerdown = (event) => {
+  if (event.button !== 0) return;
+  const width = $("inspector").offsetWidth;
+  const side = current.group === "Studies" ? 1 : -1;
+  grip.setPointerCapture(event.pointerId);
+  grip.onpointermove = move => {
+    if (!grip.hasPointerCapture(move.pointerId)) return;
+    const next = Math.min(700,Math.max(270,width + side*(move.clientX-event.clientX)));
+    $("workspace").style.setProperty("--inspector-width", next + "px");
+  };
+  grip.onlostpointercapture = () => { grip.onpointermove = null; };
 };
+grip.ondblclick = () => $("workspace").style.removeProperty("--inspector-width");
 // Resolve controls at event time because switching sections rebuilds the inspector.
 const infoDescriptions = {
   transportEquation: "Sources inject light through the top boundary. Φ is fluence rate, J is flux and L is radiance. SP3 solves two fields. P3 retains spherical harmonics through degree three.",
@@ -2015,10 +2128,6 @@ const infoDescriptions = {
   Scale: "Drag a size handle. Command-click or Ctrl-click an object to switch directly to scaling.",
   Measure: "Select two object centers for distance. Add a third for angle and area. Escape ends measurement.",
   snapping: "Align to the central axes and contact centers or snap to multiples of the global mesh step.",
-  frameSwitch: "Show or hide the outline of the sample domain.",
-  captureView: "Save the current 3D canvas as a PNG without the controls.",
-  sideView: "Look along the X axis.",
-  gridSwitch: "Show the coordinate axes and the sample surface grid.",
   extension: "Move one face of the box and keep the opposite face fixed. Positive Z increases depth.",
   inclusionShape:
     "Choose a sphere or axis-aligned box. A box starts with the sphere diameter on each side. A sphere fits inside the shortest side of a box.",
@@ -2035,10 +2144,8 @@ const infoDescriptions = {
   theme: "Switch the workspace between light and dark colors.",
   undo: "Reverse your last model edit with Ctrl or ⌘ and Z.",
   redo: "Reapply the last undone edit with Ctrl or ⌘, Shift and Z.",
-  check: "Check geometry, contact sampling and solver settings before running the simulation.",
   consoleTab: "Read this project's calculation progress and warnings.",
   queueTab: "Capture independent model snapshots and solve them in order.",
-  viewPresets: "Choose a camera angle, switch to a mesh or inspect a solved field.",
   run: "Solve the active model with all sources on. Results shows fields, detector coupling and diagnostics.",
   Sample: "Set the sample dimensions and optical properties. The top surface is at z = 0.",
   Sources: "Place disks or fibers and set their powers and shared wavelength.",
@@ -2048,19 +2155,12 @@ const infoDescriptions = {
   Solver: "Choose the transport model and boundary reflectance.",
   Results: "Inspect detector coupling, fields and diagnostics. Validate or run a simulation to unlock this tab.",
   Studies: "Sweep one parameter across several values and compare power or coupling for every detector.",
-  inspectorToggle: "Hide or restore the right inspector.",
-  visibility: "Toggle this object's outline in the scene. Hidden objects still participate in the simulation.",
   Duplicate: "Make an offset copy of the selected object with the same properties.",
   Delete: "Press Delete or Backspace to remove the selected object. At least one source and one detector must remain.",
   "Optical coefficient presets": "Choose a pair of absorption and reduced scattering coefficients for this material.",
   preset:
     "Apply the selected absorption and reduced scattering values. The refractive index and phase function stay unchanged.",
   "Full diagnostics": "Read the model checks, sampling warnings and available solver diagnostics.",
-  iso: "Return to the default angled 3D view and reset zoom.",
-  topView: "Look down onto the sample surface to check contact positions and spacing.",
-  front: "Look along the y axis to see the x–z plane. Depth increases down the screen.",
-  "Top face": "Inspect the surface triangles around sources and detectors.",
-  "3D edges": "Return to the three-dimensional mesh preview.",
   Fluence: "See the light arriving from all directions at each point, in W/m².",
   Flux: "Arrows show projected flow. Dots point along the viewing axis. Color shows magnitude. Use the Y face and a source region to follow flow into the sample.",
   Adjoint: "See how strongly a unit source at each location would contribute to the selected detector.",
@@ -2132,8 +2232,6 @@ const infoDescriptions = {
   workers: "Maximum CPU threads for matrix assembly and independent CG source columns, from 1 to 64.",
   solver: "Select P1 diffusion, simplified SP3 or full P3. Higher orders require more memory.",
   reflectance: "Set the fraction of diffuse light reflected back at every face. SP3 and P3 require zero.",
-  fieldDisplay:
-    "Switch the current field display without solving again. Fluence also offers multiple isosurfaces and three central slices.",
   x: "Move the object's center along x, measured from the middle of the sample.",
   y: "Move the object's center along y, measured from the middle of the sample.",
   z: "Set the depth of the inclusion center below the illuminated surface.",
@@ -2162,7 +2260,7 @@ function updateInfo(target) {
     const text = label?.firstChild.textContent.trim() || control.textContent.trim();
     const key = label?.dataset.setting || input.dataset.info || input.id || text;
     title = input.getAttribute("aria-label") || input.title || text;
-    description = infoDescriptions[key];
+    description = control.dataset.help || infoDescriptions[key];
     if (key === "resultChecks") title = "Diagnostics";
     if (key === "quality") title = "Element quality";
     if (key === "nodeLimit") title = "Node limit";
@@ -2207,8 +2305,7 @@ function updateInfo(target) {
           ? "Select the inclusion to inspect and edit."
           : "Select the object to inspect and edit. The listed diameter is in millimeters."
         : "Add another " + current.group.toLowerCase() + " to the model and edit its properties.";
-    } else if (key === "meshFace" || key === "mesh3D") description = infoDescriptions[text];
-    else if (input.dataset.info === "preset") {
+    } else if (input.dataset.info === "preset") {
       title = text === "Preset" ? "Optical preset" : text + " coefficients";
       if (text === "Preset")
         description = "Apply a pair of optical coefficients. Edit either value below to customize this inclusion.";
@@ -2234,12 +2331,7 @@ function pasteObject() {
   if (!objectClipboard || current.busy) return;
   addObject(objectClipboard.type, objectClipboard.item);
 }
-$("cancel").onclick = () => current.controller?.abort();
-$("perspective").onclick = () => {
-  scene.perspectiveEnabled = !scene.perspectiveEnabled;
-  $("perspective").setAttribute("aria-checked", String(scene.perspectiveEnabled));
-  scene.draw();
-};
+
 function commandMenu(entries) {
   const dialog = $("paletteDialog"),
     query = $("query"),
@@ -2272,21 +2364,8 @@ document.addEventListener("keydown", (event) => {
   const key = event.key.toLowerCase();
   if (event.metaKey || event.ctrlKey) {
     if (key === "k") {
-      const entries = Array.from($("sections").querySelectorAll("button:not(:disabled)"), tab => [tab.textContent.trim(), () => tab.click()]);
-      for (const [type, name] of Object.entries(types)) {
-        if (!current.busy && current.model[type].length < 16) entries.push(["Add " + name, () => addObject(type)]);
-        current.model[type].forEach((item, index) => entries.push([
-          "Select · " + (item.label || name) + " · " + (index+1), () => select(type, index)
-        ]));
-      }
-      for (const id of ["run", "check", "undo", "redo", "save", "inspectorToggle"]) {
-        const control = $(id);
-        if (!control.disabled && control.getClientRects().length) entries.push([
-          control.getAttribute("aria-label") || control.title || control.textContent.trim() || id, () => control.click()
-        ]);
-      }
-      commandMenu(entries);
-    } else if (key === "enter") $("run").click();
+      openModelCommands();
+    } else if (key === "enter" && !current.busy) document.querySelector("#actions :is(.primary,.stop):not([hidden]):not([hidden] *)")?.click();
     else if (
       key === "c" &&
       current.selection &&
@@ -2320,8 +2399,6 @@ function exportPlot(chart, format) {
 Object.assign(infoDescriptions, {
   Matrix: "Measure each source separately with all contact refinement retained. Select a detector to highlight it.",
   Section: "Inspect a cross-section of the solved field. Hover to locate the point in 3D.",
-  perspective: "Toggle between orthographic and perspective projection.",
-  cancel: "Stop the active simulation and keep the previous solution.",
   previous: "Open the last solved model and its results in another tab without running a simulation.",
   playStudy: "Step through completed runs on the chart and highlight the matching table row.",
   "Run matrix": "Measure each source separately. Every row requires one solver run.",
@@ -2346,36 +2423,26 @@ document.addEventListener("pointerdown", (e) => {
     if (!menu.contains(e.target)) menu.open = false;
 });
 
-$("modelTree").addEventListener("beforetoggle",event=>{
-  if(event.newState!=="open"||!current)return;
-  const tree=$("modelTree"),model=current.model;
-  tree.replaceChildren();
-  const title=document.createElement("strong");
-  title.textContent=model.name;
-  tree.append(title);
-  for(const key of ["Sample","sources","detectors","spheres","Mesh","Solver","Studies","Results"]){
-    const group=document.createElement("details");
-    const items=model[key]??(key==="Studies"?current.plans:[]);
-    const caption=document.createElement("summary");
-    caption.textContent=(types[key]?types[key]+"s":key)+(items.length?" · "+items.length:"");
-    group.append(caption);
-    group.open=items.length>0;
-    for(const [i,item] of items.entries()){
-      button(group,item.title||item.label||types[key]+" "+(i+1),()=>{
-        if(key==="Studies"&&current.study?.running)return notify("Stop the active study first.");
-        if(key==="Studies")current.study={...structuredClone(item),rows:[]};
-        tree.hidePopover();
-        select(key,key==="Studies"?0:i);
-      });
-    }
-    const label=key==="Sample"?model.sample+" · "+model.wavelength+" nm":
-      key==="Results"?current.result?.grid?"Inspect solution":current.previous?"Outdated · solve again":"No solution":
-      key==="Solver"?model.solver+" · "+model.compute:
-      key==="Mesh"?"Tetrahedra · "+model.step+" mm":key==="Studies"?"Study workspace":"Edit "+caption.textContent;
-    button(group,label,()=>{
-      tree.hidePopover();
-      select(key,0,true,key==="Results"?"solve":"system");
-    }).disabled=key==="Results"&&!current.result?.grid;
-    tree.append(group);
-  }
-});
+$("modelCommands").onclick = openModelCommands;
+function openModelCommands(){
+      const entries = Array.from($("sections").querySelectorAll("button:not(:disabled)"), tab => [tab.textContent.trim(), () => tab.click()]);
+      for (const [type, name] of Object.entries(types)) {
+        if (!current.busy && current.model[type].length < 16) entries.push(["Add " + name, () => addObject(type)]);
+        current.model[type].forEach((item, index) => entries.push([
+          "Select · " + (item.label || name) + " · " + (index+1), () => select(type, index)
+        ]));
+      }
+      if (!current.busy && !current.study?.running) entries.push(["Validate model", () => compute("validate")]);
+      if (current.result?.grid) entries.push(["Compare models and fields", () => {
+        current.lab ??= {inputs:{},data:{}};
+        current.lab.page = "Compare";
+        select("Lab",0,false);
+      }]);
+      for (const id of ["run", "startStudy", "optimize", "cancelDesign", "stopStudy", "labRun", "undo", "redo", "save", "inspectorToggle"]) {
+        const control = $(id);
+        if (control && !control.disabled && control.getClientRects().length) entries.push([
+          control.getAttribute("aria-label") || control.title || control.textContent.trim() || id, () => control.click()
+        ]);
+      }
+      commandMenu(entries);
+}

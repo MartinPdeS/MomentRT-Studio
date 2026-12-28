@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 from unittest.mock import patch
+import base64
 import numpy as np
 import MomentRT
 from MomentRT.models.skin import ShimojoThreeLayer850nm
@@ -151,6 +152,20 @@ def test_fitted_mesh_and_display_independence() -> None:
     assert stats["nodes"] > coarse["stats"]["nodes"]
     assert stats["volume"] == pytest.approx(144)
     assert 0 < stats["qualityMin"] <= stats["qualityMedian"] <= 1
+    columns = {key: np.frombuffer(base64.b64decode(value["bdata"]), dtype="<" + value["dtype"]) for key, value in preview["cellData"].items()}
+    assert columns["nodes"].size == 4 * stats["elements"]
+    assert columns["nodes"].max() < stats["nodes"]
+    assert columns["quality"].min() == pytest.approx(stats["qualityMin"])
+    assert np.median(columns["quality"]) == pytest.approx(stats["qualityMedian"])
+    assert np.sum(columns["size"].astype(float) ** 3) == pytest.approx(stats["volume"])
+    boundary = preview["figure"].data[0]
+    interface, = preview["figure"].layout.meta["interfaces"]
+    assert interface["name"] == "Upper layer" and interface["inclusion"] is None
+    ids = np.frombuffer(base64.b64decode(interface["indices"]["bdata"]), dtype="<u4").reshape(-1, 3)
+    assert np.unique(ids, axis=0).shape == ids.shape
+    assert np.allclose(np.asarray(boundary.z)[ids], project["thickness"])
+    xy = np.column_stack((boundary.x, boundary.y))[ids]
+    assert np.abs(np.linalg.det(xy[:, 1:] - xy[:, :1])).sum() / 2 == pytest.approx(PROJECT["width"] ** 2)
     assert preview["figure"].data[1].name == "Tetrahedral edges"
     triangles = np.asarray(preview["surface"])
     side_a = triangles[:, 1] - triangles[:, 0]

@@ -25,7 +25,24 @@ function statusLine() {
   $("previous").hidden = !current.previous || !!result?.grid;
 }
 $("closeReport").onclick = () => $("reportDialog").close();
-$("python").onclick = async () => {
+function showPublish() {
+  const dialog = $("publishDialog");
+  const readings = current.result?.readings;
+  $("publishImage").disabled = !$("viewport").getClientRects().length ||
+    !document.querySelector("#viewport canvas:not([hidden])") ||
+    !($("meshViewport").offsetWidth || $("views").offsetWidth);
+  $("publishResults").disabled = !readings;
+  $("publishHint").hidden = !!readings;
+  $("publishProject").onclick = () => { dialog.close(); $("save").click(); };
+  $("publishCode").onclick = () => { dialog.close(); showPython(); };
+  $("publishImage").onclick = () => { dialog.close(); captureViewport(); };
+  $("publishResults").onclick = () => {
+    dialog.close();
+    download(current.model.name + "-detectors.json", JSON.stringify({model: current.solvedModel, readings_uW: readings}, null, 2), "application/json");
+  };
+  dialog.showModal();
+}
+async function showPython() {
   const tab = current;
   const model = structuredClone(tab.model);
   let constructors;
@@ -132,7 +149,7 @@ adjoint = sensitivity.adjoint
   $("downloadCode").hidden = false;
   $("downloadCode").onclick = () => download("experiment.py", code, "text/x-python");
   $("reportDialog").showModal();
-};
+}
 
 // The display grid spans the full sample, with z varying fastest.
 function sampleGrid(grid, x, y, z) {
@@ -879,7 +896,7 @@ function showChange(cell, before, after) {
   cell.title = "Change relative to the reference magnitude · " + before.toPrecision(6) + " → " + after.toPrecision(6);
   cell.className = change < 0 ? "decrease" : change > 0 ? "increase" : "";
 }
-const activityButtons = { Console: "consoleTab", Diagnostics: "diagnostics", Queue: "queueTab" };
+
 const pendingModels = [];
 let queueIndex = 0;
 let queuedTab = null,
@@ -897,12 +914,11 @@ function updateActivity() {
   const selected = current.group === "Studies" ? study?.rows?.[study.selected ?? study.inspected ?? 0] : null;
   const warnings = resultWarnings(selected?.report ?? report?.report);
   const issue = !!current.lastError || report?.valid === false || selected?.valid === false;
-  $("diagnostics").textContent = "Diagnostics" + (warnings.length ? " · " + warnings.length : issue ? " !" : "");
-  $("diagnostics").classList.toggle("issue", issue || !!warnings.length);
-  $("queueTab").textContent =
-    "Queue" + (queueRunning ? " · Running" : pendingModels.length ? " · " + pendingModels.length : "");
-  for (const [name, id] of Object.entries(activityButtons))
-    $(id).setAttribute("aria-pressed", String(name === dock));
+  ScientificStudio.mountActivity($("studioActivity"),{
+    tab:dock??"",count:pendingModels.length,running:queueRunning,issue:issue||!!warnings.length,
+    warnings:warnings.length,outdated:!!current.previous&&!result?.grid,
+    open:name=>{current.dock=name||null;updateActivity()}
+  });
   $("activityDock").hidden = !dock;
   if (!dock) return;
   $("dockTitle").textContent = dock;
@@ -1016,11 +1032,6 @@ function updateActivity() {
   }
   if (dock !== "Diagnostics") action.disabled = false;
 }
-for (const [name, id] of Object.entries(activityButtons))
-  $(id).onclick = () => {
-    current.dock = current.dock === name ? null : name;
-    updateActivity();
-  };
 $("closeDock").onclick = () => {
   current.dock = null;
   updateActivity();
@@ -1042,69 +1053,8 @@ dockGrip.onkeydown = (e) => {
   e.preventDefault();
   resizeDock($("activityDock").offsetHeight + (e.key === "ArrowUp" ? 16 : -16));
 };
-$("viewChoices").onbeforetoggle = (e) => {
-  if (e.newState !== "open") return;
-  const menu = $("viewChoices"),
-    anchor = $("viewPresets").getBoundingClientRect();
-  menu.replaceChildren();
-  menu.style.left = Math.max(6, Math.min(innerWidth - 262, anchor.left)) + "px";
-  menu.style.top = anchor.bottom + 5 + "px";
-  for (const [title, choices] of [
-    [
-      "Model",
-      [
-        ["system", "Geometry"],
-        ["mesh", "Mesh"],
-      ],
-    ],
-    [
-      "Fields",
-      [
-        ["solve", "Fluence"],
-        ["flux", "Flux"],
-        ["adjoint", "Adjoint"],
-        ["banana", "Sensitivity"],
-      ],
-    ],
-    [
-      "Camera",
-      [
-        ["iso", "Isometric"],
-        ["top", "Top"],
-        ["front", "Front"],
-        ["back", "Back"],
-        ["left", "Left"],
-        ["right", "Right"],
-      ],
-    ],
-  ]) {
-    const label = document.createElement("strong");
-    label.textContent = title;
-    menu.append(label);
-    for (const [key, name] of choices) {
-      const choice = button(
-        menu,
-        name,
-        () => {
-          menu.hidePopover();
-          if (title === "Camera" && !$("meshViewport").hidden)
-            meshDisplay.rig.focus({iso:"iso",top:"z",front:"y",right:"x"}[key]);
-          else if (title === "Camera") scene.reset(key);
-          else select(key === "system" ? "Sample" : key === "mesh" ? "Mesh" : "Results", 0, true, key);
-        },
-        title !== "Camera" && current.view === key && current.group !== "Studies",
-      );
-      if (title === "Camera") choice.disabled = current.group === "Studies" ||
-          ($("meshViewport").hidden ? $("stage").hidden : !["iso","top","front","right"].includes(key));
-      if (title === "Fields")
-        choice.disabled =
-          !current.result?.grid ||
-          (key === "flux" && !current.plots.flux) ||
-          (["banana", "adjoint"].includes(key) && current.model.solver !== "P1");
-    }
-  }
-};
 function groupSettings(fields, group) {
+  const headings=[];
   const sections = {
     Sample: [
       ["Domain", "name sample width depth"],
@@ -1130,15 +1080,16 @@ function groupSettings(fields, group) {
     const labels = Array.from(fields.children).filter((el) => keys.split(" ").includes(el.dataset.setting));
     if (!labels.length) continue;
     const card = document.createElement("details");
-    card.className = "settingsCard";
+    card.className = "settingsCard inspector-card";
     const key=group+"."+name;
     const tab=current;
     card.open=tab.cardState?.[key]??true;
     card.ontoggle=()=>{if(card.isConnected)(tab.cardState??={})[key]=card.open};
     const title = document.createElement("summary");
-    title.textContent = name;
+    headings.push({summary:title,title:name});
     card.append(title);
     labels[0].before(card);
     card.append(...labels);
   }
+  ScientificStudio.mountCardHeadings($("cardHeadings"),headings);
 }

@@ -21,9 +21,7 @@ function normalize(input) {
   return model;
 }
 function remember() {
-  current.undo.push(structuredClone(current.model));
-  if (current.undo.length > 60) current.undo.shift();
-  current.redo = [];
+  current.edits.record(structuredClone(current.model));
 }
 function edited(meshPreview = null) {
   current.selected.clear();
@@ -52,11 +50,12 @@ function edited(meshPreview = null) {
   render();
   display(current.view);
 }
-function restore(from, to) {
-  if (!current || current.busy || !current[from].length) return;
-  current[to].push(current.model);
+function restore(redo) {
+  if (!current || current.busy) return;
   const previous = current.model;
-  current.model = current[from].pop();
+  const next = current.edits.step(previous, redo);
+  if (!next) return;
+  current.model = next;
   current.model.view = previous.view;
   if (
     JSON.stringify({ ...physicalModel(previous), name: "" }) ===
@@ -100,7 +99,7 @@ async function previewSizing(changes) {
     remember();
     tab.model = candidate;
     tab.busy = false;
-    edited({mesh:data.figure,stats:data.stats,surface:data.surface});
+    edited({mesh:data.figure,stats:data.stats,surface:data.surface,cellData:data.cellData});
   } catch (error) {
     if (current === tab) notify(error.message);
   } finally {

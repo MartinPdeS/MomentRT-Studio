@@ -25,6 +25,49 @@ function meshPositions(trace, depth, edges) {
   return output;
 }
 
+// The exterior and each material interface have independent wire styles.
+// Deduplicate by node ID, including edges shared by adjacent triangles.
+function meshShells(figure, model, color, metric) {
+  const boundary = figure.data.find(trace => trace.name === "Sample boundary");
+  const [a,b,c] = ["i","j","k"].map(key => meshColumn(boundary[key]));
+  const exterior = new Uint32Array(3*a.length);
+  for (let i=0;i<a.length;i++) {
+    exterior[3*i]=a[i];
+    exterior[3*i+1]=b[i];
+    exterior[3*i+2]=c[i];
+  }
+  const parts = metric ? [] : figure.layout.meta?.interfaces ?? [];
+  const shells = [{indices:exterior, color, opacity:parts.length ? 0.19 : 0.65}];
+  for (const part of parts) {
+    const item = part.inclusion == null ? null : model.spheres?.[part.inclusion];
+    shells.push({indices:meshColumn(part.indices), name:part.name,
+      fill:item ? objectColor("spheres",item) : "#51bfac",
+      solid:!!item, color:item ? "#261f38" : "#51bfac",opacity:item ? 0.85 : 0.55});
+  }
+  const positions = meshPositions(boundary,model.depth,false);
+  const count = positions.length/3;
+  for (const shell of shells) {
+    const keys = new Set();
+    const ids = shell.indices;
+    for(let i=0;i<ids.length;i+=3) {
+      for(let j=0;j<3;j++) {
+        const u=ids[i+j], v=ids[i+(j+1)%3];
+        keys.add(Math.min(u,v)*count+Math.max(u,v));
+      }
+    }
+    const segments = new Float32Array(keys.size*6);
+    let offset=0;
+    for (const key of keys) {
+      const u=Math.floor(key/count)*3, v=(key%count)*3;
+      segments.set(positions.subarray(u,u+3),offset);
+      segments.set(positions.subarray(v,v+3),offset+3);
+      offset+=6;
+    }
+    shell.segments=segments;
+  }
+  return {positions,shells};
+}
+
 class MeshDisplay {
   poses = new WeakMap();
   close(tab) {
@@ -32,10 +75,16 @@ class MeshDisplay {
     if (this.tab !== tab) return;
     this.viewport?.dispose();
     this.rig?.dispose();
-    this.tab = this.rig = this.viewport = this.figure = this.wire = null;
+    this.floor = [];
+    this.tab = this.rig = this.viewport = this.figure = this.wire = this.interior = this.surfaces = this.metric = this.slice = null;
   }
 
-  show(api, tab) {
+  showFloor(visible) {
+    for (const line of this.floor) line.visible = !!visible;
+    this.viewport.draw();
+  }
+
+  show(api, tab, metric) {
     const host = $("meshViewport");
     const { width, depth } = tab.model;
     const figure = tab.plots.mesh;
@@ -55,38 +104,160 @@ class MeshDisplay {
       this.viewport = api.mountViewport(host, { size, rig: this.rig, label: "Tetrahedral mesh" });
     }
     const view = this.viewport;
-    if (this.figure !== figure) {
+    if (this.figure !== figure || this.metric !== metric) {
       const edges = figure.data.find(trace => trace.name === "Tetrahedral edges");
-      const boundary = figure.data.find(trace => trace.name === "Sample boundary");
-      const [a, b, c] = ["i", "j", "k"].map(key => meshColumn(boundary[key]));
-      const indices = new Uint32Array(a.length * 3);
-      for (let i = 0; i < a.length; i++) {
-        indices[3*i] = a[i];
-        indices[3*i+1] = b[i];
-        indices[3*i+2] = c[i];
-      }
+      const {positions,shells}=meshShells(figure,tab.model,color,metric);
       view.clear();
-      view.add({ type: "indexed", positions: meshPositions(boundary, depth, false), indices,
-        color: "#b0c4de", opacity: 0.07 }, domain);
-      this.wire = view.add({ type: "segments", positions: meshPositions(edges, depth, true),
-        color, opacity: 0.28 }, domain);
-      $("meshCaption").textContent = figure.layout.title.text.split("; ").at(-1) +
-        " · " + width + " × " + width + " × " + depth + " mm";
+      this.metric = metric;
+      this.slice = null;
+      this.floor = ScientificStudio.floorGridLayers(size, depth, document.documentElement.classList.contains("light"))
+        .map(layer => view.add(layer, domain));
+      if (metric) view.add({type:"surface", points:metric.points, triangles:metric.triangles,
+        facecolor:metric.facecolor},domain);
+      this.surfaces=[];
+      for (const shell of shells) {
+        if (shell.fill) {
+          const face=view.add({type:"indexed",positions,indices:shell.indices,
+            color:shell.fill,opacity:shell.solid ? 1 : 0.09},domain);
+          face.material.polygonOffset=true;
+          face.material.polygonOffsetFactor=1;
+          face.material.polygonOffsetUnits=1;
+          this.surfaces.push(face);
+        }
+        this.surfaces.push(view.add({type:"segments",positions:shell.segments,
+          color:shell.color,opacity:shell.opacity},domain));
+      }
+      this.wire = this.surfaces[0];
+      this.interior = view.add({type:"segments",positions:meshPositions(edges,depth,true),color,opacity:0.28},domain);
       this.figure = figure;
     }
-    const section = $("meshAngle").closest("details");
+    const section = $("meshSection");
+    this.interior.visible = !section.hidden;
+    this.interior.material.color.set(color);
+    for (const surface of this.surfaces) surface.visible=section.hidden;
+    $("meshCaption").textContent = (section.hidden ? "Surface mesh" : figure.layout.title.text.split("; ").at(-1)) +
+      " · " + width + " × " + width + " × " + depth + " mm";
+    const plane = tab.meshPlane ??= {axis:"Z", offset:0};
+    $("meshOffset").value = plane.offset;
     const updateSection = () => {
-      if (!section.open) return view.clip();
-      const angle = +$("meshAngle").value * Math.PI / 180;
-      const tilt = +$("meshTilt").value * Math.PI / 180;
-      const normal = [Math.cos(angle)*Math.cos(tilt), Math.sin(angle)*Math.cos(tilt), Math.sin(tilt)];
+      if (this.slice) {
+        view.scene.remove(this.slice);
+        view.objects.splice(view.objects.indexOf(this.slice),1);
+        this.slice.geometry.dispose();
+        this.slice.material.dispose();
+        this.slice = null;
+      }
+      if (section.hidden) return view.clip();
+      plane.offset = +$("meshOffset").value;
+      const normal = ["X","Y","Z"].map(axis => Number(axis === plane.axis));
+      for (const button of section.querySelectorAll("[data-normal]"))
+        button.setAttribute("aria-pressed", String(button.dataset.normal === plane.axis));
       const span = normal.reduce((sum, component, axis) => sum + Math.abs(component)*domain[axis], 0);
-      view.clip(normal, span * +$("meshOffset").value / 200);
+      const distance = span * plane.offset / 200;
+      $("meshDistance").value = +distance.toPrecision(4) + " mm";
+      view.clip(normal, distance);
+      if (metric) {
+        // Intersect only straddling tetrahedra. Order each convex polygon in
+        // its section plane so quadrilaterals split along an interior diagonal.
+        const axis = normal.indexOf(1), u=(axis+1)%3, v=(axis+2)%3;
+        const {nodes,points,bins,colors}=metric;
+        const vertices=[], triangles=[], facecolor=[];
+        for (let i=0;i<nodes.length;i+=4) {
+          const polygon=[];
+          for (let j=0;j<4;j++) {
+            const a=points[nodes[i+j]];
+            if (a[axis]<=distance) continue;
+            for (let k=0;k<4;k++) {
+              const b=points[nodes[i+k]];
+              if (b[axis]>distance) continue;
+              const t=(distance-a[axis])/(b[axis]-a[axis]);
+              polygon.push(a.map((value,d)=>value+t*(b[d]-value)));
+            }
+          }
+          if (polygon.length<3) continue;
+          if (polygon.length===4) {
+            const x=polygon.reduce((s,p)=>s+p[u],0)/4, y=polygon.reduce((s,p)=>s+p[v],0)/4;
+            polygon.sort((a,b)=>Math.atan2(a[v]-y,a[u]-x)-Math.atan2(b[v]-y,b[u]-x));
+          }
+          const base=vertices.length;
+          vertices.push(...polygon);
+          for(let k=2;k<polygon.length;k++) {
+            triangles.push([base,base+k-1,base+k]);
+            facecolor.push(colors[bins[i/4]]);
+          }
+        }
+        this.slice = view.add({type:"surface",points:vertices,triangles,facecolor},domain);
+        view.draw();
+      }
     };
-    section.oninput = section.ontoggle = updateSection;
+    section.onclick = event => {
+      const axis = event.target.dataset.normal;
+      if (!axis) return;
+      plane.axis = axis;
+      updateSection();
+    };
+    section.oninput = updateSection;
     updateSection();
     this.wire.material.color.set(color);
-    view.draw();
+    this.showFloor(tab.grid);
   }
 }
 const meshDisplay = new MeshDisplay();
+
+// Match exterior triangles to their owning tetrahedron by sorted node IDs.
+// Node limits keep the integer key well inside Number.MAX_SAFE_INTEGER.
+function meshFaceKey(a,b,c,count) {
+  const low = Math.min(a,b,c), high = Math.max(a,b,c);
+  return (low * count + a+b+c-low-high)*count + high;
+}
+
+const meshMaps = new WeakMap();
+function meshMetricMap(tab) {
+  $("meshLegend")?.remove();
+  const mode = tab.meshMetric;
+  const source = tab.plots.cellData;
+  if (!source || !mode || mode === "wire") return null;
+  let map = meshMaps.get(source);
+  if (!map || map.mode !== mode) {
+    const trace = tab.plots.mesh.data.find(t => t.name === "Sample boundary");
+    const [x,y,z,a,b,c] = ["x","y","z","i","j","k"].map(key=>meshColumn(trace[key]));
+    const points = Array.from(x,(v,i)=>[v,y[i],tab.model.depth/2-z[i]]);
+    const nodes = meshColumn(source.nodes);
+    const values = meshColumn(source[mode]);
+    const max = mode === "size" ? values.reduce((m,v)=>Math.max(m,v),0) : 1;
+    const stops = mode === "size" ?
+      [[0,"#440154"],[.25,"#3b528b"],[.5,"#21918c"],[.75,"#5ec962"],[1,"#fde725"]] :
+      [[0,"#c32f4a"],[.1,"#e87f4c"],[.3,"#f6c875"],[.7,"#47c7b1"],[1,"#2080b0"]];
+    const colors = Array.from({length:256},(_,i)=>{
+      const t=i/255;
+      const j=Math.max(1,stops.findIndex(([u])=>u>=t));
+      const [lo,start]=stops[j-1], [hi,end]=stops[j];
+      return "#" + [1,3,5].map(k=>{
+        const u=parseInt(start.slice(k,k+2),16), v=parseInt(end.slice(k,k+2),16);
+        return Math.round(u+(v-u)*(t-lo)/(hi-lo)).toString(16).padStart(2,"0");
+      }).join("");
+    });
+    const triangles = Array.from(a,(v,i)=>[v,b[i],c[i]]);
+    const boundary = new Map(triangles.map((face,i)=>[meshFaceKey(...face,x.length),i]));
+    const owners = new Int32Array(a.length).fill(-1);
+    for(let i=0;i<nodes.length;i+=4) {
+      for(let j=0;j<4;j++) {
+        const key=meshFaceKey(nodes[i+j],nodes[i+(j+1)%4],nodes[i+(j+2)%4],x.length);
+        const face=boundary.get(key);
+        if(face!==undefined) owners[face]=i/4;
+      }
+    }
+    if(owners.includes(-1)) throw Error("Boundary triangle has no owning tetrahedron.");
+    const bins = Uint8Array.from(values,v=>Math.round(255*Math.min(1,v/max)));
+    const facecolor = Array.from(owners,i=>colors[bins[i]]);
+    map = {mode, points, nodes, triangles, owners, bins, colors, facecolor, max, stops, values};
+    meshMaps.set(source,map);
+  }
+  const legend = document.createElement("div");
+  legend.id="meshLegend";
+  const bar=document.createElement("span");
+  bar.style.background="linear-gradient(to right,"+map.stops.map(([t,c])=>c+" "+(100*t)+"%").join(",")+")";
+  legend.append(mode==="size"?"∛V · mm   0":"Quality   0",bar,String(+map.max.toPrecision(4)));
+  $("meshDock").prepend(legend);
+  return map;
+}

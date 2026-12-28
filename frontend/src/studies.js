@@ -144,6 +144,25 @@ function studyModel(model, study, row) {
   }
   return copy;
 }
+function studyNavigation(panel,host,refresh) {
+  const samples = current.studyView === "Samples";
+  panel.classList.toggle("samples",samples);
+  const showView = view => {
+    $("studySetup").setAttribute("aria-expanded","false");
+    current.studyView=view;
+    refresh();
+    panel.scrollTop=0;
+  };
+  ScientificStudio.mountStudyTabs(host, {
+    dashboard:!samples,
+    items:[
+      {label:"Dashboard",action:()=>showView("Dashboard")},
+      {label:"Samples",action:()=>showView("Samples")},
+      {label:"Python",action:showPython,help:"Show Python for the base model."},
+      {label:"Runs",action:()=>{current.dock="Queue";updateActivity()}},
+    ],
+  });
+}
 function renderStudy() {
   const study = (current.study ??= {
     key: "solver",
@@ -157,6 +176,12 @@ function renderStudy() {
     rows: [],
   });
   const optimizing=study.kind==="optimization";
+  const runningStudy=!!study.running;
+  $("startControl").hidden = optimizing || runningStudy;
+  $("optimize").hidden = !optimizing || runningStudy;
+  $("cancelDesign").hidden = !optimizing || !runningStudy;
+  $("pauseStudy").hidden = $("stopStudy").hidden = optimizing || !runningStudy;
+  studyNavigation($("study"),$("studyNavigation"),renderStudy);
   $("studyKind").value=optimizing?"optimization":"sweep";
   $("studyKind").disabled=!!study.running;
   showChoices($("studyKind"));

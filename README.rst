@@ -103,14 +103,14 @@ Open **Studies → Absorber depth and contrast → Inspect saved run**. Select *
 
 The `model library <https://github.com/MartinPdeS/MomentRT-Studio/blob/master/examples/catalog.json>`__ contains 33 models and 12 studies with 167 saved samples. Inspect signed surface and section maps or open **Checks** for numerical diagnostics. The saved readings are simulation baselines. They do not establish accuracy against measured data.
 
-Eight flagship experiments
---------------------------
+Eight saved optical studies
+---------------------------
 
-Choose **Flagship examples** on the home page to explore saved simulations without waiting for a solve.
+Choose **Browse studies** on the home page. Select a card to configure a run or **Inspect saved run** to explore existing results. Switch between **Dashboard** and **Samples** to compare plots and measurements.
 
 Start with **Find the hidden absorber**. Eight readings locate an absorption change in a six-bin reconstruction. Inspect the synthetic target, change the smoothing penalty and compare the recovered peak with the original 0.003 mm⁻¹.
 
-Explore tilted beams, amplifier clipping, mesh convergence, two-layer recovery, oxygenation spectra, adjoint fitting and robust probe design in the `flagship walkthrough <https://github.com/MartinPdeS/MomentRT-Studio/blob/master/docs/index.rst#flagship-examples>`__.
+Explore tilted beams, amplifier clipping, mesh convergence, two-layer recovery, oxygenation spectra, adjoint fitting and robust probe design in the `study walkthrough <https://github.com/MartinPdeS/MomentRT-Studio/blob/master/docs/index.rst#saved-optical-studies>`__.
 
 Optical laboratory
 ------------------

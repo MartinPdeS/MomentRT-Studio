@@ -81,13 +81,15 @@ second-axis setting. It excludes incomplete columns. The result is a
 choice among sampled configurations, without continuous optimization or
 an uncertainty guarantee.
 
-Flagship examples
------------------
+Saved optical studies
+---------------------
 
-Select **Flagship examples** on the home page. Every card opens an
-editable copy of a saved run. Select **Lab** after inspecting the model
-to return to its plots. Editing the physical model clears the cached
-analysis. Reopening the card restores the original inputs and results.
+Choose **Browse studies** on the home page. Select a card to configure
+a new run or **Inspect saved run** to review its stored results.
+Use **Dashboard** for plots and **Samples** for tables. **Start run**
+recomputes the study. Optimization studies use **Optimize**.
+Select **Back to 3D editor** to inspect the model. Editing the physical
+model clears cached results.
 
 * **Find the hidden absorber** uses eight channels to recover six changes
   across a 6 × 3 mm section. The expected peak is +0.003 inverse mm in

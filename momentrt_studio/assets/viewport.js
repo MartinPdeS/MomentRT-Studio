@@ -340,9 +340,11 @@ class Workbench {
   drawHandles() {
     const tab = this.tab,
       m = tab.model,
-      type = tab.selection;
-    const item = m[type]?.[tab.index];
-    if (!item || this.field || this.flux || tab.hidden.has(type + tab.index)) return;
+      part = tab.group === "Sample" ? tab.samplePart : null,
+      type = part?.type ?? tab.selection,
+      index = part?.index ?? tab.index;
+    const item = m[type]?.[index];
+    if (!item || this.field || this.flux || tab.hidden.has(type + index)) return;
     const center = this.pending ?? item;
     const ctx = this.ctx;
     ctx.save();
@@ -377,7 +379,7 @@ class Workbench {
       ctx.fill(path);
       ctx.fillStyle = "#101823";
       ctx.fillText(key.startsWith("size") ? key.at(-1) : key[0].toUpperCase(), px, py + 4);
-      this.objects.push({ path, handle: key, dx, dy, projection, item, type, index: tab.index, px, py });
+      this.objects.push({ path, handle: key, dx, dy, projection, item, type, index, px, py });
     }
     if (!scaling && type !== "spheres") {
       for (const other of m[type === "sources" ? "detectors" : "sources"]) {
@@ -667,6 +669,30 @@ class Workbench {
       p.draw();
     }
     if (!this.owner) this.drawCube();
+    if (this.tab.grid) {
+      // Project the same centered Z-up floor as the mesh into depth-down sample space.
+      const size = Math.max(m.width, d);
+      const divisions = ScientificStudio.floorGrid(size, light, this.zoom).divisions;
+      const key = [size, d, light, divisions].join();
+      if (this.floorKey !== key) {
+        this.floor = ScientificStudio.floorGridLayers(size, d, light, this.zoom);
+        this.floorKey = key;
+      }
+      ctx.save();
+      for (const {positions, color, opacity} of this.floor) {
+        ctx.globalAlpha = opacity;
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let i = 0; i < positions.length; i += 6) {
+          const z = d / 2 - positions[i+2];
+          ctx.moveTo(...this.project(positions[i], positions[i+1], z));
+          ctx.lineTo(...this.project(positions[i+3], positions[i+4], z));
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
     if (this.field) this.renderVolume(w, h);
     const geometry = this.field || this.flux ? overlayState(this.tab) : null;
     const layers = sampleLayers(m);
@@ -728,12 +754,6 @@ class Workbench {
         top.forEach((p, i) => this.path([p, bottom[i]], null, wire));
         this.path(top, "#5899ff06", wire, 1.4);
       }
-      if (this.tab.grid && !this.field && !this.flux)
-        for (let i = 1; i < 10; i++) {
-          const n = a * (i / 5 - 1);
-          this.path([this.project(n, -a, 0), this.project(n, a, 0)], null, "#78b0e233");
-          this.path([this.project(-a, n, 0), this.project(a, n, 0)], null, "#78b0e233");
-        }
     }
     if (geometry && !geometry.hidden.has("mesh")) this.drawMesh(geometry.opacity);
     if (this.flux) this.drawFlux({ w, h, light });
@@ -751,6 +771,7 @@ class Workbench {
         const color = objectColor(type, item);
         const selected =
           this.hovered === item ||
+          (this.tab.group === "Sample" && this.tab.samplePart?.type === type && this.tab.samplePart.index === index) ||
           (this.tab.selection === type && (this.tab.index === index || this.tab.selected.has(index))) ||
           (this.tab.group === "Results" &&
             type === "detectors" &&
@@ -920,28 +941,6 @@ class Workbench {
     }
     ctx.fillStyle = ink;
     if (this.field || this.flux) ctx.fillText(`${m.width} × ${m.width} × ${m.depth} mm`, w / 2, h - 13);
-    if (!this.tab.grid) return;
-    if (this.fitFront) {
-      ctx.fillText("x →   z ↓", 47, h - 13);
-      return;
-    }
-    for (const [i, label] of ["X", "Y", "Z"].entries()) {
-      const x = this.right[i],
-        y = this.down[i];
-      if (Math.hypot(x, y) < 0.1) continue;
-      const color = ["#f47d82", "#45c6a9", "#64abf5"][i];
-      this.path(
-        [
-          [52, h - 54],
-          [52 + x * 32, h - 54 + y * 32],
-        ],
-        null,
-        color,
-        2,
-      );
-      ctx.fillStyle = color;
-      ctx.fillText(label, 52 + x * 42, h - 50 + y * 42);
-    }
   }
   drawFlux({ w, h, light }) {
     const ctx = this.ctx,
