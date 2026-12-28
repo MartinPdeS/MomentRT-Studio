@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Compare layer and inclusion effects from the Results sidebar and restore the original field with one click.
+
 ## [0.11.1] - 2026-12-29
 
 - Explore sampled fields with surface, clip, slice, volume and isosurface views. Adjust the isosurface threshold below the color scale.

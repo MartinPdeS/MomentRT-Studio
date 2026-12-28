@@ -825,7 +825,7 @@ function contrastSummary(panel, tab, original, baseline) {
   const unit = original.unit ?? "W/m²";
   const layers = result.effect === "layers";
   const reference = baseline[view === "solve" ? "grid" : view];
-  panel.innerHTML = `<h5>${layers ? "Layer" : "Inclusion"} effect</h5><table><caption></caption><thead><tr><th>${layers ? "Layer" : "Center"}</th><th>Without</th><th>With</th><th>Change</th></tr></thead><tbody></tbody></table>`;
+  panel.innerHTML = `<table><caption></caption><thead><tr><th>${layers ? "Layer" : "Object"}</th><th>Without</th><th>With</th><th>Change</th></tr></thead><tbody></tbody></table>`;
   panel.querySelector("caption").textContent = fieldName + (unit === "dimensionless" ? "" : " (" + unit + ")");
   const body = panel.querySelector("tbody");
   const samples = layers

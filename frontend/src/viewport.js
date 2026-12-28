@@ -156,6 +156,7 @@ class Workbench {
       this.drag = { x: e.offsetX, y: e.offsetY, az: this.az, el: this.el, obj };
       if (obj) {
         const tool = this.tab.tool;
+        if(tool==="select")this.tab.tool="move";
         this.select(obj.type, obj.index);
         if (tool==="scale" && this.tab.tool!=="scale") {
           this.tab.tool="scale";
@@ -340,7 +341,7 @@ class Workbench {
       type = part?.type ?? tab.selection,
       index = part?.index ?? tab.index;
     const item = m[type]?.[index];
-    if (!item || this.field || this.flux || tab.hidden.has(type + index)) return;
+    if (!item || tab.tool==="select" || tab.selected.size>1 || this.field || this.flux || tab.hidden.has(type + index)) return;
     const center = this.pending ?? item;
     const ctx = this.ctx;
     ctx.save();
@@ -628,7 +629,12 @@ class Workbench {
     ctx.setLineDash([]);
     ctx.globalAlpha=1;
     this.center = [w / 2, h / 2];
-    const baseScale = Math.min((w - 48) / (2.85 * a), (h - 54) / Math.hypot(2.83 * a, d));
+    this.perspective = (this.owner ?? this).tab.perspective ? 1 / (2.4 * Math.hypot(m.width, d)) : 0;
+    // Fit the projected bounding sphere above the geometry toolbar, independently of orbit angle.
+    const radius = Math.hypot(a, a, d / 2);
+    const diameter = 2 * radius / Math.sqrt(1 - (radius * this.perspective) ** 2);
+    const clearance = this.tab.view === "system" ? 70 : 42;
+    const baseScale = Math.min((w - 48) / (2.85 * a), Math.max(h * .5, h - 2 * clearance) / diameter);
     if (this.fitFront) {
       const fit = Math.min((w - 48) / m.width, Math.max(h * 0.5, h - 128) / d);
       this.zoom = fit / baseScale;
@@ -642,7 +648,6 @@ class Workbench {
     this.right = [-s, c, 0];
     this.down = [c * u, s * u, v];
     this.ray = [-c * v, -s * v, u];
-    this.perspective = (this.owner ?? this).perspectiveEnabled ? 1 / (2.4 * Math.hypot(m.width, d)) : 0;
     const focus = (this.owner ?? this).focusPoint;
     if (focus) {
       const [x, y] = this.project(...focus);
@@ -745,7 +750,6 @@ class Workbench {
         ctx.restore();
       }
     } else if (!this.tab.hidden.has("Sample")) {
-      if (this.tab.frame !== false) this.path(bottom, "#5599cc08", wire);
       if (!this.field && !this.flux)
         for (const { start, end, color } of layers) {
           if (start >= d) continue;
@@ -757,10 +761,11 @@ class Workbench {
           }
           this.path(t, color + "20", color + "aa");
         }
-      if (this.tab.frame !== false) {
-        top.forEach((p, i) => this.path([p, bottom[i]], null, wire));
-        this.path(top, "#5899ff06", wire, 1.4);
-      }
+    }
+    if (this.tab.frame && (geometry || !this.tab.hidden.has("Sample"))) {
+      this.path(bottom, null, wire);
+      top.forEach((p, i) => this.path([p, bottom[i]], null, wire));
+      this.path(top, null, wire, 1.4);
     }
     if (geometry && !geometry.hidden.has("mesh")) this.drawMesh(geometry.opacity);
     if (this.flux) this.drawFlux({ w, h, light });

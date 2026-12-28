@@ -1136,13 +1136,6 @@ summary {
   height: 22px;
 }
 
-#displayTools {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-right: auto;
-}
-#displayTools input {height:28px;font-size:12px;width:90px}
 body {
   font-variant-numeric: tabular-nums;
 }
@@ -1394,28 +1387,18 @@ button {
 #fields #objectColor {
   margin-left: auto;
 }
-#displayTools [data-effect] {
-  height: 28px;
-  font-size: 12px;
-  padding: 0 9px;
-  white-space: nowrap;
-  color: var(--blue);
-  background: var(--raised);
+#materialEffects [role=group] {
+  display:flex;gap:3px;padding:3px;border-radius:7px;background:var(--area);flex-wrap:wrap;
 }
-#displayTools [data-effect][aria-pressed="true"] {
-  background: var(--tint);
-  box-shadow: inset 0 0 0 1px var(--blue);
+#materialEffects [role=group] button {
+  flex:1 1 auto;padding:6px 5px;border:0;border-radius:5px;font-size:12px;white-space:nowrap;
+  background:transparent;color:var(--mute);
 }
-#contrastSummary {
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--line);
-  margin-bottom: 14px;
-  overflow: auto;
-}
-#fields #contrastSummary h5 {
-  margin-top: 0;
-  color: var(--blue);
-}
+#materialEffects [role=group] button:hover {background:var(--raised);color:var(--ink)}
+#materialEffects [role=group] button[aria-pressed=true] {background:var(--tint);color:var(--blue)}
+#materialEffects>small {display:block;margin:8px 2px 0;color:var(--mute);line-height:1.45;font-size:11px}
+#materialEffects #contrastSummary {margin-top:10px;overflow-x:auto}
+#materialEffects #contrastSummary table {width:100%;font-variant-numeric:tabular-nums}
 #contrastSummary caption {
   text-align: left;
   font-weight: 600;
@@ -1445,9 +1428,6 @@ button {
 }
 .light #fields td.increase {
   color: #ad4600;
-}
-#displayTools {
-  flex-wrap: wrap;
 }
 #fields.measurements {
   padding: 0 15px 14px;
@@ -1563,7 +1543,7 @@ button {
   flex: 1;
   background: var(--line);
 }
-#fields.measurements :is(.fieldExport, #contrastSummary) {
+#fields.measurements .fieldExport {
   margin: 21px 0 0;
   padding: 0;
   border: none;
@@ -1657,42 +1637,6 @@ button {
   #outputs {
     flex-basis: 100%;
   }
-}
-#meshPresets {
-  display: flex;
-  gap: 4px;
-  padding: 4px;
-  border-radius: 8px;
-  background: var(--area);
-  border: 1px solid var(--line);
-}
-#meshPresets button {
-  color: var(--mute);
-  font-size: 12px;
-  background: transparent;
-  justify-content: center;
-  min-height: 28px;
-}
-#meshPresets button:hover {
-  background: var(--raised);
-  color: var(--ink);
-}
-#meshPresets button[aria-pressed="true"] {
-  color: var(--blue);
-  background: var(--tint);
-  box-shadow: inset 0 0 0 1px var(--blue);
-}
-#meshPresets {
-  margin-bottom: 14px;
-}
-#meshPresets button {
-  flex: 1;
-  flex-direction: column;
-  height: auto;
-  align-items: center;
-  gap: 4px;
-  padding: 6px 0;
-  min-width: 0;
 }
 #fields.meshEditor h5 {
   margin: 17px 0 10px;
@@ -1848,45 +1792,6 @@ button {
   z-index: 3;
   background: var(--panel);
 }
-#dashboard nav {
-  flex: 1;
-  min-width: 0;
-  gap: 0;
-  overflow-x: auto;
-  scrollbar-width: thin;
-}
-#dashboard .analysisHeader button {
-  background: transparent;
-  color: var(--mute);
-  padding: 0 7px;
-  flex: none;
-}
-#dashboard nav button {
-  border-radius: 0;
-  height: 38px;
-  padding: 0 12px;
-}
-#dashboard nav button:nth-child(5) {
-  margin-left: 12px;
-  position: relative;
-}
-#dashboard nav button:nth-child(5)::before {
-  content: "";
-  position: absolute;
-  left: -7px;
-  top: 10px;
-  height: 16px;
-  border-left: 1px solid var(--line);
-}
-#dashboard .analysisHeader button:hover {
-  color: var(--ink);
-  background: var(--raised);
-}
-#dashboard nav button[aria-pressed="true"] {
-  color: var(--blue);
-  background: var(--tint);
-  box-shadow: inset 0 -2px var(--blue);
-}
 .analysisTools {
   display: flex;
   align-items: center;
@@ -1971,9 +1876,6 @@ button {
   margin: 0 0 4px;
 }
 @container (max-width: 760px) {
-  #dashboard nav button {
-    padding: 0 6px;
-  }
   .energySummary > div {
     padding-left: 7px;
     gap: 4px;
@@ -2240,7 +2142,7 @@ header.studio-bar {height:auto;overflow:visible}
 #tabs .studio-project {flex:none;max-width:100%}
 #tabs .studio-project button[aria-pressed=true] {color:var(--ink);background:none;font-size:13px;font-weight:600;text-align:left}
 .studio-bar .project-title .dimension {color:var(--blue);background:var(--tint);border-color:transparent}
-#editor button[aria-pressed=true]:not(.model,[data-studio-nav],.viewport-tools > button,.view-choices > button) {background:color-mix(in srgb,var(--blue) 13%,var(--base));color:var(--blue)}
+#editor button[aria-pressed=true]:not(.model,[data-studio-nav],.viewport-tools > button,.view-choices > button,.studio-geometry-tools > button,.studio-mesh-metrics > button,.mesh-presets > button) {background:color-mix(in srgb,var(--blue) 13%,var(--base));color:var(--blue)}
 #fields {padding:16px 17px}
 #fields .settingsCard:not(.inspector-card),#fieldCard,#studyControls>details,#fields details.resultChecks {
  background:color-mix(in srgb,var(--panel),var(--raised) 34%);border:1px solid color-mix(in srgb,var(--line),var(--mute) 12%);
@@ -2310,17 +2212,8 @@ header.studio-bar {height:auto;overflow:visible}
 #gallery .model strong {font-size:15px}
 #gallery .model span:not(.benchmark) {line-height:1.45;font-weight:410}
 #home #copies:not(:empty) {max-height:135px;overflow:auto;margin-bottom:16px}
-.partList {margin-bottom:13px;max-height:240px;overflow:auto}
-.partList strong {display:block;margin:4px 2px 12px}
-.partList button {padding:7px 10px;width:100%;border-radius:4px;justify-content:flex-start;gap:11px;font-weight:450}
-.partList button[aria-pressed=true] {box-shadow:inset 3px 0 var(--blue)}
-.partList [data-kind=detectors] svg {color:#58d4c1}
-.partList [data-kind=sources] svg {color:#ffb27b}
-.partList [data-kind=spheres] svg {color:#9e87ed}
 #meshDock:empty {display:none}
 #meshDock {position:absolute;bottom:15px;left:50%;transform:translateX(-50%);z-index:4;width:min(395px,95%);pointer-events:none}
-#meshDock #meshPresets {margin:0;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
-#meshDock #meshPresets button {min-width:0;justify-content:center;flex-direction:column;height:55px;gap:4px;font-size:11px;font-weight:440}
 #fields.measurements {padding-top:10px}
 @media(max-width:1100px){
  .launch {grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -2345,7 +2238,6 @@ header.studio-bar {height:auto;overflow:visible}
  #home #libraryModes select {margin:4px 0}
 }
 
-#fields .partList strong {color:var(--ink);font-size:13px;font-weight:600}
 #fields.meshEditor>h5 {display:none}
 #fields.meshEditor details.settingsCard {padding:0 10px 10px}
 #fields.meshEditor details.settingsCard:not([open]) {padding-bottom:0}
@@ -2503,10 +2395,7 @@ header #actions .stop {background:#ae353c;color:white}
 
 #meshDock > div {background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:5px;pointer-events:auto}
 #meshMetrics {display:flex;gap:3px;margin:0 auto 6px;width:max-content;max-width:100%;overflow:auto}
-#meshMetrics button {font-size:12px;color:var(--mute);white-space:nowrap;min-height:31px;background:transparent}
-#meshMetrics button[aria-pressed=true] {box-shadow:inset 0 0 0 2px var(--blue)}
 #meshLegend {margin:0 auto 6px;max-width:100%;width:240px;font-size:11px;text-align:center}
 #meshLegend span {display:inline-block;width:45%;height:8px;margin:0 6px;border-radius:4px}
 @media(max-width:900px){
- #meshDock #meshPresets {overflow-x:auto;grid-auto-columns:minmax(64px,1fr)}
 }

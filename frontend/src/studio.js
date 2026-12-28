@@ -296,6 +296,7 @@ const inputUnits = {
 
 function openProject(input, plans = [], background = false) {
   const tab = {
+    ...ScientificStudio.viewportDefaults,
     model: normalize(input),
     plans,
     group: "Sample",
@@ -354,20 +355,18 @@ document.addEventListener("keydown", (event) => {
     $("save").click();
   }
 });
-function inspectSamplePart(type, index) {
-  current.samplePart = type === "Sample" ? null : {type, index};
-  for (const row of $("fields").querySelectorAll(".partList button")) {
-    row.setAttribute("aria-pressed", String(row.dataset.kind === type && Number(row.dataset.index) === index));
-  }
-  scene.draw();
-}
 ScientificStudio.mountScientificViewport($("viewportRoot"),$("views"),[$("isoBox"),$("comparisonTools"),$("flowTools")],
   axis=>scene.reset({X:"right",Y:"back",Z:"top",Iso:"iso"}[axis]));
 const scene = new Workbench(
   $("scene"),
   (type, index) => {
     if (current.group === "Results" && type === "detectors") chooseDetector(index);
-    else if (current.group === "Sample") inspectSamplePart(type, index);
+    else if (current.group === "Sample") {
+      current.samplePart = {type,index};
+      if(current.tool!=="scale") current.tool="move";
+      renderGeometryTools();
+      scene.draw();
+    }
     else select(type, index, false);
   },
   (obj, item) => {
@@ -498,6 +497,47 @@ function renderTabs() {
   }))});
   $("tabs").querySelector('[aria-pressed="true"]')?.scrollIntoView({block:"nearest",inline:"nearest"});
 }
+function renderGeometryTools() {
+  const tab = current;
+  const host = $("modelTools");
+  host.hidden = !["Sample","Source","Detector","Inclusion"].includes(tab.group);
+  if (host.hidden) return;
+  const part = tab.group==="Sample" ? tab.samplePart : null;
+  const item = tab.model[part?.type ?? tab.selection]?.[part?.index ?? tab.index];
+  if(part && !item) tab.samplePart=null;
+  const selected = !!item && tab.selected.size <= 1;
+  const snap = tab.snap ?? "Off";
+  ScientificStudio.mountGeometryTools(host, {
+    selected, disabled:!!tab.busy,
+    tool:tab.tool==="scale" ? "scale" : tab.tool==="select" ? "select" : "translate",
+    measuring:tab.tool==="measure",
+    change:mode=>{
+      tab.tool = mode==="translate" ? "move" : mode;
+      tab.measurePoints = [];
+      renderGeometryTools();
+      scene.draw();
+    },
+    measure:enabled=>{
+      if(!enabled && tab.tool!=="measure")return;
+      tab.tool = enabled ? "measure" : selected ? "move" : "select";
+      tab.measurePoints = [];
+      renderGeometryTools();
+      scene.draw();
+    },
+    help:{
+      select:"Hide handles. Select an object to show its move arrows.",
+      translate:"Drag an object or an axis handle to move it. Shift-click to select several objects of the same kind.",
+      scale:"Drag a size handle. Command-click or Ctrl-click an object to switch directly to scaling.",
+      measure:"Select two object centers for distance. Add a third for angle and area. Escape ends measurement.",
+    },
+    snap:{
+      enabled:snap!=="Off",value:snap,options:["Off","Axes & contacts","Grid"],
+      help:"Snap to the central axes and contact centers or to multiples of the global mesh step.",
+      toggle:()=>{tab.snap=snap==="Off" ? tab.lastSnap ?? "Axes & contacts" : "Off";renderGeometryTools()},
+      choose:value=>{tab.snap=value;if(value!=="Off")tab.lastSnap=value;renderGeometryTools()},
+    }
+  });
+}
 function renderViewportTools() {
   const mesh = current.view === "mesh";
   const host = mesh ? $("meshViews") : $("camera");
@@ -523,9 +563,9 @@ function renderViewportTools() {
       else scene.reset({x:"right", y:"front", z:"top", iso:"iso"}[axis]);
     },
     perspective: {
-      id:"perspective", active:!!scene.perspectiveEnabled,
+      id:"perspective", active:current.perspective,
       run:() => {
-        scene.perspectiveEnabled = !scene.perspectiveEnabled;
+        current.perspective = !current.perspective;
         if(mesh) return display("mesh");
         renderViewportTools();
         scene.draw();
@@ -581,29 +621,8 @@ function render() {
     type = current.selection,
     idx = current.index;
   const target = type ? model[type][idx] : model;
-  $("modelTools").hidden = !["Sample","Source","Detector","Inclusion"].includes(group);
+  renderGeometryTools();
   renderViewportTools();
-  if (!$("modelTools").hidden) {
-    ScientificStudio.mountGeometryTools($("modelTools"), {
-      tools: [
-        ["Move", "Drag an object or an axis handle to move it. Shift-click to select several objects of the same kind."],
-        ["Scale", "Drag a size handle. Command-click or Ctrl-click an object to switch directly to scaling."],
-        ["Measure", "Select two object centers for distance. Add a third for angle and area. Escape ends measurement."],
-      ].map(([name, help]) => ({
-        name, help, pressed: name.toLowerCase() === (current.tool ?? "move"),
-        disabled: busy && name !== "Measure",
-        onClick: () => {
-          current.tool = name.toLowerCase();
-          current.measurePoints = [];
-          render();
-          scene.draw();
-        },
-      })),
-      snap: { value: current.snap ?? "Off", options: ["Off", "Axes & contacts", "Grid"],
-        help: "Align to the central axes and contact centers or snap to multiples of the global mesh step." },
-      onSnap: value => { current.snap = value; render(); },
-    });
-  }
   const sections = $("sections");
   const stages = [
     ["Sample","geometry","Model"],["sources","source"],["detectors","detector"],["spheres","inclusion"],
@@ -633,7 +652,7 @@ function render() {
   resultsBar.hidden = group !== "Results" || !result?.grid;
   if (resultsBar.hidden && $("plot-settings").matches(":popover-open")) $("plot-settings").hidePopover();
   sceneMenu.replaceChildren();
-  $("meshDock").replaceChildren();
+  if(group!=="Mesh") ScientificStudio.mountMeshTools($("meshDock"),null);
   if (group !== "Studies") $("studySetup").setAttribute("aria-expanded","false");
   $("editor").classList.toggle("studyWorkspace", group === "Studies");
   renderInspectorToggle();
@@ -680,37 +699,12 @@ function render() {
   }
   const fluence = current.view === "solve";
   const scalar = !$("outputs").hidden && (fluence || ["adjoint", "banana"].includes(current.view));
-  $("displayTools").hidden = !scalar;
   syncFieldTools(current,scalar || current.view==="flux");
   if (scalar) {
-    $("contrast").hidden = !model.spheres.length;
-    $("layerEffect").hidden = model.sample === "Uniform";
-    for (const control of document.querySelectorAll("[data-effect]"))
-      control.setAttribute("aria-pressed", String(result.effect === control.dataset.effect));
     $("isoValue").value = current.thresholds?.[current.view] ?? "";
   }
   $("heading").parentElement.hidden = true;
   fields.replaceChildren();
-  if(group==="Sample"){
-    const parts=document.createElement("section");
-    parts.className="partList";
-    const title=document.createElement("strong");
-    title.textContent="Model components";
-    parts.append(title);
-    const part = current.samplePart;
-    if (part && !model[part.type]?.[part.index]) current.samplePart = null;
-    for(const [key,items] of [["Sample",[model]],["sources",model.sources],["detectors",model.detectors],["spheres",model.spheres]]){
-      for(const [index,item] of items.entries()){
-        const name=key==="Sample"?"Domain":item.label || types[key]+" "+(index+1);
-        const row=button(parts,name,()=>inspectSamplePart(key,index));
-        row.dataset.index=index;
-        row.setAttribute("aria-pressed", String(key===(current.samplePart?.type ?? "Sample") && index===(current.samplePart?.index ?? 0)));
-        row.insertAdjacentHTML("afterbegin",icon(groups[types[key]||key][0]));
-        row.dataset.kind=key;
-      }
-    }
-    fields.append(parts);
-  }
   const inclusion = type === "spheres";
   fields.classList.toggle("inclusionEditor", inclusion);
   fields.classList.toggle("meshEditor", group === "Mesh");
@@ -914,61 +908,37 @@ function render() {
       if (key === "adapt") fields.insertAdjacentHTML("beforeend", "<h5>Adaptive mesh · on Solve</h5>");
       if (model.refine === "None" && ["contactStep", "contactDistance"].includes(key)) continue;
       if (key === "step") {
-        const presets = document.createElement("div");
-        presets.id = "meshPresets";
-        presets.setAttribute("role", "group");
-        presets.setAttribute("aria-label", "Mesh resolution");
         const local = model.refine !== "None";
         const sizes = meshSizes[model.solver];
-        const selected = sizes.findIndex(
-          ([step, contact]) => step === model.step && (!local || contact === model.contactStep),
-        );
-        const dock = $("meshDock");
-        const modes = document.createElement("div");
-        modes.id = "meshMetrics";
-        modes.setAttribute("role","group");
-        modes.setAttribute("aria-label","Mesh display");
-        dock.append(modes, presets);
-        for (const [mode, title, help] of [
-          ["wire","Elements","Show mesh edges on the sample and material boundaries."],
-          ["quality","Quality","Color each tetrahedron by mean ratio. A regular tetrahedron scores 1."],
-          ["size","Cell size","Show the cube root of tetrahedron volume in millimeters."],
-        ]) {
-          const control = button(modes,title,() => {
-            current.meshMetric = mode;
-            for (const choice of modes.children) choice.setAttribute("aria-pressed", String(choice === control));
-            display("mesh");
-          });
-          control.dataset.help = help;
-          control.setAttribute("aria-pressed",String((current.meshMetric ?? "wire") === mode));
-        }
-        const adaptive = model.solver === "P1" && model.adapt === "Detector";
-        for (const [i, {name,path}] of ScientificStudio.meshPresets.entries()) {
-          const [step, contactStep] = sizes[i];
-          const pick = button(presets, name, () => {
-            if ((i === selected && !adaptive) || current.busy) return;
-            previewSizing({step, ...(local ? {contactStep} : {}), adapt:"Manual"});
-          });
-          pick.setAttribute("aria-pressed", String(!adaptive && i === selected));
-          pick.disabled = !!busy;
-          pick.title = name + " · " + step + " mm" + (local ? " / " + contactStep + " mm at contacts" : "");
-          pick.insertAdjacentHTML(
-            "afterbegin",
-            `<svg viewBox="-1 -1 32 32" width="19" height="19" aria-hidden="true"><path d="${path}" stroke="currentColor" fill="none" stroke-width="1.25"/></svg>`,
-          );
-        }
-        if (model.solver === "P1") {
-          const pick = button(presets,"Adaptive",() => {
-            if (adaptive || current.busy) return;
-            remember();
-            model.adapt = "Detector";
-            edited();
-          });
-          pick.disabled = !!busy;
-          pick.setAttribute("aria-pressed",String(adaptive));
-          pick.title = pick.dataset.help = "Refine during Solve until detector readings converge or the pass or node limit is reached.";
-          pick.insertAdjacentHTML("afterbegin", '<svg viewBox="0 0 32 32" width="19" height="19" aria-hidden="true"><path d="M1 1H31V31H1ZM1 1L31 31M1 31L31 1M1 16H31M16 1V31M1 16L16 1M1 8H8V1M1 8L8 1" stroke="currentColor" fill="none"/></svg>');
-        }
+        ScientificStudio.mountMeshTools($("meshDock"),{
+          metrics:{
+            value:current.meshMetric ?? "wire",
+            change:mode=>{current.meshMetric=mode;render();display("mesh")},
+            hints:{
+              wire:"Show mesh edges on the sample and material boundaries.",
+              quality:"Color each tetrahedron by mean ratio. A regular tetrahedron scores 1.",
+              size:"Show the cube root of tetrahedron volume in millimeters."
+            }
+          },
+          density:{
+            active:sizes.findIndex(([step,contact])=>step===model.step && (!local || contact===model.contactStep)),
+            hints:sizes.map(([step,contact])=>step+" mm"+(local?" / "+contact+" mm at contacts":"")),
+            adaptive:model.solver==="P1" ? model.adapt==="Detector" : undefined,
+            adaptiveHelp:"Refine during Solve until detector readings converge or the pass or node limit is reached.",
+            disabled:!!busy,
+            apply:i=>{
+              if(current.busy)return;
+              if(i===ScientificStudio.meshPresets.length){
+                remember();
+                model.adapt="Detector";
+                edited();
+              } else {
+                const [step,contactStep]=sizes[i];
+                previewSizing({step,...(local?{contactStep}:{}),adapt:"Manual"});
+              }
+            }
+          }
+        });
       }
       if (key === "refine") fields.insertAdjacentHTML("beforeend", "<h5>Contact refinement</h5>");
     }
@@ -1185,10 +1155,50 @@ function render() {
       fields.append(input);
     }
     const volumeView = ["solve", "adjoint", "banana"].includes(current.view);
-    if (result.effect && volumeView) {
+    if (scalar && (model.sample !== "Uniform" || model.spheres.length)) {
+      const tab = current;
+      const card = document.createElement("details");
+      card.id = "materialEffects";
+      card.className = "settingsCard";
+      card.open = tab.cardState?.materialEffects ?? true;
+      card.ontoggle = () => {
+        if (card.isConnected) (tab.cardState ??= {}).materialEffects = card.open;
+      };
+      card.innerHTML = '<summary>Material effects</summary><div role="group" aria-label="Material effects"></div><small></small>';
+      const choices = card.querySelector("div");
+      const active = result.effect || "";
+      for (const [effect, label, id] of [
+        ["", "Original", "originalField"],
+        ...(model.sample !== "Uniform" ? [["layers", "Layers", "layerEffect"]] : []),
+        ...(model.spheres.length ? [["inclusions", "Inclusions", "contrast"]] : []),
+      ]) {
+        const option = button(choices, label, () => {
+          if (effect === active && !tab.comparison) return;
+          tab.comparison = null;
+          result.effect = effect || false;
+          if (tab.panel === "Section") {
+            tab.panel = "Energy";
+            tab.collapsed = true;
+          }
+          render();
+          $(id)?.focus({preventScroll:true});
+          display(tab.view);
+        });
+        option.id = id;
+        option.setAttribute("aria-pressed", String(effect === active && !tab.comparison));
+      }
+      card.querySelector("small").textContent = active === "layers"
+        ? "Field change when layers replace " + (model.sample === "Skin" ? "hypodermis." : "the background material.")
+        : active === "inclusions" ? "Field change with all inclusions present compared with none."
+        : tab.comparison ? "Choose a field here to end the project comparison."
+        : "Compare the solved field with a reference on the same mesh.";
+      fields.prepend(card);
+    }
+    if (result.effect && volumeView && $("materialEffects")) {
       const summary = document.createElement("section");
       summary.id = "contrastSummary";
-      fields.append(summary);
+      summary.setAttribute("aria-live","polite");
+      $("materialEffects").append(summary);
       const sensitivity = current.view !== "solve";
       const entry = sensitivity ? result.sensitivity : result;
       const key = sensitivity ? current.view : "grid";
@@ -1354,6 +1364,8 @@ function render() {
   groupSettings(fields,group);
   dashboard();
 }
+const analysisHeader = document.createElement("div");
+analysisHeader.className = "analysisHeader";
 function dashboard() {
   const box = $("dashboard"),
     result = current.result;
@@ -1370,59 +1382,21 @@ function dashboard() {
   box.style.height = height ? height + "px" : "";
   if (box.hidden) return;
   const { energy } = result;
-  const header = document.createElement("div");
-  header.className = "analysisHeader";
-  header.innerHTML = '<nav aria-label="Analysis"></nav>';
-  const nav = header.firstChild;
-  box.append(header);
-  const collapse = button(header, "", () => {
-    current.collapsed = !current.collapsed;
-    dashboard();
-    scene.draw();
+  box.append(analysisHeader);
+  ScientificStudio.mountAnalysisTabs(analysisHeader,{
+    items:["Energy","Checks",...(result.convergence?["Convergence"]:[]),"Coupling","Matrix","Separation","Depth","Line","Radial"],
+    active:current.collapsed ? "" : current.panel,
+    last:current.panel,
+    select:key=>{
+      current.collapsed = !key;
+      current.drawLine = false;
+      current.lineStart = null;
+      scene.marker = null;
+      if(key)current.panel = key;
+      dashboard();
+      scene.draw();
+    }
   });
-  collapse.title = current.collapsed ? "Show results" : "Collapse results";
-  collapse.setAttribute("aria-label", collapse.title);
-  collapse.setAttribute("aria-expanded", String(!current.collapsed));
-  collapse.dataset.info = "toggleResults";
-  collapse.innerHTML = icon(current.collapsed ? "up" : "down");
-  nav.onscroll = () => {
-    if (nav.isConnected && current) current.analysisScroll = nav.scrollLeft;
-  };
-  requestAnimationFrame(() => {
-    if (!nav.isConnected || !current) return;
-    nav.scrollLeft = current.analysisScroll ?? 0;
-    const active = nav.querySelector('[aria-pressed="true"]');
-    if (!active) return;
-    const offset = active.getBoundingClientRect().left - nav.getBoundingClientRect().left;
-    if (offset < 0) nav.scrollLeft += offset;
-    else if (offset + active.offsetWidth > nav.clientWidth)
-      nav.scrollLeft += offset + active.offsetWidth - nav.clientWidth;
-  });
-  for (const key of [
-    "Energy",
-    "Checks",
-    ...(result.convergence ? ["Convergence"] : []),
-    "Coupling",
-    "Matrix",
-    "Separation",
-    "Depth",
-    "Line",
-    "Radial",
-  ])
-    button(
-      nav,
-      key,
-      () => {
-        current.collapsed = false;
-        current.drawLine = false;
-        current.lineStart = null;
-        scene.marker = null;
-        current.panel = key;
-        scene.draw();
-        dashboard();
-      },
-      current.panel === key,
-    );
   if (current.collapsed) return;
   if (current.panel !== "Energy") {
     const tools = document.createElement("div");
@@ -1691,7 +1665,7 @@ async function display(view) {
         if (!active()) return;
         $("plot").hidden = true;
         $("meshViewport").hidden = false;
-        meshDisplay.show(renderer, tab, metric, !!scene.perspectiveEnabled);
+        meshDisplay.show(renderer, tab, metric, tab.perspective);
         renderViewportTools();
         $("message").textContent = "";
         return;
@@ -1970,15 +1944,6 @@ async function compute(action, tab = current) {
     display(tab.view);
   }
 }
-for (const control of document.querySelectorAll("[data-effect]"))
-  control.onclick = () => {
-    const tab = current;
-    tab.comparison = null;
-    tab.result.effect = tab.result.effect === control.dataset.effect ? false : control.dataset.effect;
-    render();
-    display(tab.view);
-  };
-
 function syncFieldTools(tab,scalar) {
   const host=$("renderModes"), heading=$("plotHeading");
   $("isoBox").hidden=true;
@@ -2176,8 +2141,9 @@ const infoDescriptions = {
   Adjoint: "See how strongly a unit source at each location would contribute to the selected detector.",
   "Absorption sensitivity":
     "Positive values indicate a loss of detector power for increased absorption. Each field uses its own detected power and volume-weighted nodal averages.",
+  originalField: "Show the solved field without subtracting a reference.",
   contrast:
-    "Run a reference without any inclusions on the same mesh. Blue shows a decrease and orange an increase. Click again to return to the original field.",
+    "Run a reference without any inclusions on the same mesh. Blue shows a decrease and orange an increase. Choose Original to restore the solved field.",
   layerEffect:
     "Replace the layers with the background material on the same mesh, retaining all inclusions. Skin uses hypodermis. Blue shows a decrease and orange an increase relative to this reference.",
   layerSection:

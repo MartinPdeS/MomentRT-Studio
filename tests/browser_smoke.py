@@ -69,18 +69,25 @@ try:
         edge.dblclick()
         assert page.locator("#inspector").bounding_box()["width"] == initial
         assert page.locator("#fields .settingsCard").count() >= 2
-        for kind in ("sources", "detectors", "spheres", "Sample"):
-            row = page.locator(f'.partList [data-kind="{kind}"]').first
-            row.click()
-            assert row.get_attribute("aria-pressed") == "true"
+        assert not page.locator(".partList").count()
+        assert "Model components" not in page.inner_text("#inspector")
+        assert page.evaluate("current.grid && current.frame && scene.perspective > 0")
+        for kind in ("sources", "detectors"):
+            position = page.evaluate("""kind => {
+                const {x,y,z=0}=current.model[kind][0];
+                const [px,py]=scene.project(x,y,z);
+                return {x:px,y:py};
+            }""",kind)
+            page.locator("#drawing").click(position=position)
+            assert page.evaluate("current.samplePart.type") == kind
             assert page.locator('#sections [aria-pressed=true]').inner_text() == "Sample"
-            assert page.locator("#fields .settingsCard").count() >= 2
             assert page.evaluate("current.view === 'system' && current.selection === null")
-            assert page.evaluate("current.samplePart?.type ?? 'Sample'") == kind
+            assert page.locator("#fields .settingsCard").count() >= 2
         page.click('#viewActions [data-axis="x"]')
         page.wait_for_function("scene.az === 0 && scene.el === 0")
-        page.click("#perspective")
         assert page.locator("#perspective").get_attribute("aria-checked") == "true"
+        page.click("#perspective")
+        assert page.locator("#perspective").get_attribute("aria-checked") == "false"
         page.click("#perspective")
         page.click('#viewActions [data-axis="z"]')
         page.wait_for_function("scene.el === Math.PI / 2")
@@ -94,7 +101,7 @@ try:
         page.locator("#dockBody").get_by_text("Remove", exact=True).click()
         page.click("#closeDock")
         page.click("#gridSwitch")
-        assert page.evaluate("current.grid")
+        assert not page.evaluate("current.grid")
         page.click("#gridSwitch")
         page.click("#frameSwitch")
         assert page.evaluate("current.frame === false")
@@ -139,6 +146,15 @@ try:
             page.get_by_label("Snap to", exact=True).select_option(mode)
             assert page.evaluate("current.snap") == mode
             assert page.locator(".snap-choice").get_attribute("data-active") == str(mode != "Off").lower()
+        tools = page.get_by_role("group", name="Geometry tools")
+        assert tools.locator("[data-tool]").evaluate_all("nodes=>nodes.map(n=>n.dataset.tool)") == [
+            "select", "move", "scale", "snap", "measure",
+        ]
+        tools.get_by_role("button", name="Select", exact=True).click()
+        assert page.evaluate("!scene.objects.some(item=>item.handle)")
+        for mode in ("Axes & contacts", "Off"):
+            tools.get_by_role("button", name="Snap", exact=True).click()
+            assert page.evaluate("current.snap") == mode
         page.locator("[data-tool=scale]").click()
         handle = page.evaluate("""() => {
             const {px,py,dx,dy} = scene.objects.find(o=>o.handle==='sizeX');
@@ -194,10 +210,10 @@ try:
                 meshDisplay.surfaces.filter(object=>object.isMesh).length === 2;
         }""")
         grid = page.get_by_role("button", name="Floor grid")
-        grid.click()
         assert page.evaluate("meshDisplay.floor.every(line => line.visible)")
         grid.click()
         assert page.evaluate("meshDisplay.floor.every(line => !line.visible)")
+        grid.click()
         assert "Tetrahedra" in page.inner_text("#meshSummary")
         assert "Nodes" in page.inner_text("#meshSummary")
         assert "tetrahedra" not in page.inner_text("#statusbar").lower()
@@ -343,12 +359,20 @@ try:
         page.locator(".model").filter(has_text="Layered target").first.click()
         page.click("#run")
         page.wait_for_selector("#state:text-is('Solved')", timeout=95000)
-        for control, title in [("layerEffect", "Layer effect"), ("contrast", "Inclusion effect"), ("layerEffect", "Layer effect")]:
-            settings.click()
-            page.click("#" + control)
-            page.keyboard.press("Escape")
-            page.wait_for_selector(f'#contrastSummary h5:has-text("{title}")', timeout=95000)
+        effects = page.locator("#inspector #materialEffects")
+        assert effects.get_by_role("button", name="Original").get_attribute("aria-pressed") == "true"
+        assert not page.locator("#plot-settings [data-effect]").count()
+        for label in ("Layers", "Inclusions", "Original", "Layers"):
+            choice = effects.get_by_role("button", name=label, exact=True)
+            choice.click()
+            assert choice.get_attribute("aria-pressed") == "true"
+            if label == "Original":
+                assert not effects.locator("#contrastSummary").count()
+                assert not page.evaluate("current.result.effect")
+                continue
+            effects.locator("#contrastSummary tbody tr").first.wait_for(timeout=95000)
             assert "Change" in page.inner_text(".coupling")
+            assert page.evaluate("current.result.effect") == label.lower()
         page.locator("#contrastSummary button").first.click()
         assert page.input_value('[aria-label="Section plane"]') == "2"
         assert not errors, errors

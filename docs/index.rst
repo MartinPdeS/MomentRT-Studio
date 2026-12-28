@@ -298,10 +298,15 @@ The system view shows construction geometry. Later inclusions take precedence wh
 Visibility switches affect the drawing only. Drag empty space to orbit,
 scroll to zoom or click **Z** in the camera toolbar for placement. Double-click an object
 to center it or right-click to hide it. Use **Iso** to reset the camera.
-The lower-right toolbar controls perspective, axes, grid and the domain
-frame. The camera icon saves the rendered canvas as a PNG. Drag the right viewport edge
+New models open in perspective with the floor grid and domain outline
+visible. Use the camera toolbar to toggle each setting. In **Sample**,
+click a source, detector or inclusion in the viewport to select it while
+keeping the sample settings open. The camera icon saves the rendered canvas as a PNG. Drag the right viewport edge
 to resize the inspector. Use the diagonal arrows above the viewport to hide or show it. Undo and redo apply to edits.
-Select **Move** for position handles or **Scale** for size handles.
+Use **Select** to hide handles. Select a single source, detector or
+inclusion to reveal **Move** for position handles and **Scale** for size
+handles. **Snap** toggles the last alignment mode. Use its arrow to
+choose **Axes & contacts** or **Grid**.
 Command-click (Ctrl-click on other platforms) also selects **Scale**.
 Choose **Measure** and click two object centers for their separation.
 A third center adds the angle at the second point and the triangle area.
@@ -541,8 +546,8 @@ negative values and orange indicates positive values.
 Seeing the effect of inclusions
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-In **Off-center absorber**, run the simulation and enable **Inclusion
-effect** in **Plot settings**. This requests a
+In **Off-center absorber**, run the simulation and choose **Inclusions**
+under **Results → Material effects**. This requests a
 reference solve. The inspector compares the field at each inclusion
 center with and without all inclusions. Center values use trilinear
 interpolation on the display grid. Change is the signed difference
@@ -552,7 +557,7 @@ A dash indicates an undefined percentage.
 Select **I1** to open the nearest XZ section. The dotted outline
 shows the inclusion’s intersection with that plane. In Fluence, the
 detector table replaces the dB column with the change in collected
-power. Toggle the effect off to return to the original readings.
+power. Choose **Original** to return to the original readings.
 For **Adjoint** and **Absorption sensitivity**, select D2 to
 inspect the detector nearest the absorber. The sphere lies on the y = 0
 plane, so mirror symmetry across that plane is expected.
@@ -569,12 +574,15 @@ the 3D volume views. Turning it off restores the original field.
 Seeing the effect of layers
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Run **Layered target**, then select **Layer effect** in **Plot settings**.
+Run **Layered target**, then select **Layers** under **Results → Material effects**.
+Only applicable comparisons appear. Choose **Original** to restore the
+solved field. The first comparison solves a reference on the same mesh.
+Switching back to that comparison reuses the saved reference.
 The field shows the original solution minus a reference that replaces
 all layers with the background material. For **Skin at 850 nm**, the
 reference uses hypodermis throughout the sample. In both cases the
 reference keeps the inclusion materials, fitted mesh, source settings,
-detectors and boundaries. Use **Inclusion effect** to make the opposite
+detectors and boundaries. Use **Inclusions** to make the opposite
 comparison with the layers intact and the inclusions removed.
 
 Blue shows a decrease and orange an increase. The detector table shows
@@ -585,9 +593,9 @@ It does not estimate an individual layer's contribution. Select a row to
 open the nearest XY section. For thin layers, check mesh convergence before
 interpreting the difference.
 
-**Layer effect** also works in **Adjoint** and **Absorption sensitivity**
+**Layers** also works in **Adjoint** and **Absorption sensitivity**
 for P1. Each sensitivity field uses its own detected power for normalization.
-Select the active effect again to return to the original field.
+Select **Original** to return to the original field.
 
 Editing and inspecting experiments
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -673,7 +681,7 @@ the reference interpolated onto the active display grid. **Relative**
 divides this difference by the reference and multiplies by 100. It requires
 nonzero reference values. Sensitivity comparisons use the same detector
 ID in each project. Check that the selected contacts correspond. CSV
-exports of fields retain the original data. Use **Inclusion effect**
+exports of fields retain the original data. Use **Inclusions**
 for a reference computed on the same fitted mesh.
 
 Study maps and archives
