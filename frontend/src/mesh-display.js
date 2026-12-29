@@ -86,6 +86,7 @@ class MeshDisplay {
 
   show(api, tab, metric, perspective) {
     const host = $("meshViewport");
+    this.capture=api.captureScene;
     const { width, depth } = tab.model;
     const figure = tab.plots.mesh;
     const color = document.documentElement.classList.contains("light") ? "#126697" : "#6bbcff";
@@ -105,6 +106,7 @@ class MeshDisplay {
       this.viewport = api.mountViewport(host, { size, perspective, rig: this.rig, label: "Tetrahedral mesh" });
     }
     const view = this.viewport;
+    view.orbit.wheelInput=ScientificStudio.wheelInput;
     if (this.figure !== figure || this.metric !== metric) {
       const edges = figure.data.find(trace => trace.name === "Tetrahedral edges");
       const {positions,shells}=meshShells(figure,tab.model,color,metric);
@@ -158,35 +160,16 @@ class MeshDisplay {
       $("meshDistance").value = +distance.toPrecision(4) + " mm";
       view.clip(normal, distance);
       if (metric) {
-        // Intersect only straddling tetrahedra. Order each convex polygon in
-        // its section plane so quadrilaterals split along an interior diagonal.
-        const axis = normal.indexOf(1), u=(axis+1)%3, v=(axis+2)%3;
         const {nodes,points,bins,colors}=metric;
         const vertices=[], triangles=[], facecolor=[];
-        for (let i=0;i<nodes.length;i+=4) {
-          const polygon=[];
-          for (let j=0;j<4;j++) {
-            const a=points[nodes[i+j]];
-            if (a[axis]<=distance) continue;
-            for (let k=0;k<4;k++) {
-              const b=points[nodes[i+k]];
-              if (b[axis]>distance) continue;
-              const t=(distance-a[axis])/(b[axis]-a[axis]);
-              polygon.push(a.map((value,d)=>value+t*(b[d]-value)));
-            }
-          }
-          if (polygon.length<3) continue;
-          if (polygon.length===4) {
-            const x=polygon.reduce((s,p)=>s+p[u],0)/4, y=polygon.reduce((s,p)=>s+p[v],0)/4;
-            polygon.sort((a,b)=>Math.atan2(a[v]-y,a[u]-x)-Math.atan2(b[v]-y,b[u]-x));
-          }
+        intersectCells(points,nodes,normal,distance,(polygon,index)=>{
           const base=vertices.length;
           vertices.push(...polygon);
           for(let k=2;k<polygon.length;k++) {
             triangles.push([base,base+k-1,base+k]);
-            facecolor.push(colors[bins[i/4]]);
+            facecolor.push(colors[bins[index]]);
           }
-        }
+        });
         this.slice = view.add({type:"surface",points:vertices,triangles,facecolor},domain);
         view.draw();
       }
@@ -261,4 +244,37 @@ function meshMetricMap(tab) {
   legend.append(mode==="size"?"∛V · mm   0":"Quality   0",bar,String(+map.max.toPrecision(4)));
   $("meshDock").prepend(legend);
   return map;
+}
+
+// Both mesh previews and field overlays use the solver's full cell connectivity.
+function intersectCells(points,nodes,normal,distance,visit){
+  const [nx,ny,nz]=normal;
+  const signed=Float64Array.from(points,([x,y,z])=>nx*x+ny*y+nz*z-distance);
+  const dominant=normal.map(Math.abs).indexOf(Math.max(...normal.map(Math.abs)));
+  const u=(dominant+1)%3,v=(dominant+2)%3;
+  for(let i=0;i<nodes.length;i+=4){
+    const mask=(signed[nodes[i]]>0)+2*(signed[nodes[i+1]]>0)+4*(signed[nodes[i+2]]>0)+8*(signed[nodes[i+3]]>0);
+    if(!mask||mask===15)continue;
+    const polygon=[];
+    for(let j=0;j<4;j++){
+      const a=nodes[i+j];
+      if(signed[a]<=0)continue;
+      for(let k=0;k<4;k++){
+        const b=nodes[i+k];
+        if(signed[b]>0)continue;
+        if(!signed[b]){
+          if(!polygon.includes(points[b]))polygon.push(points[b]);
+          continue;
+        }
+        const t=signed[a]/(signed[a]-signed[b]);
+        polygon.push(points[a].map((x,d)=>x+t*(points[b][d]-x)));
+      }
+    }
+    if(polygon.length<3)continue;
+    if(polygon.length===4){
+      const x=polygon.reduce((sum,p)=>sum+p[u],0)/4,y=polygon.reduce((sum,p)=>sum+p[v],0)/4;
+      polygon.sort((a,b)=>Math.atan2(a[v]-y,a[u]-x)-Math.atan2(b[v]-y,b[u]-x));
+    }
+    visit(polygon,i/4);
+  }
 }

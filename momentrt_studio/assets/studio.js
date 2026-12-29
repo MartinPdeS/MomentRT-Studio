@@ -355,8 +355,8 @@ document.addEventListener("keydown", (event) => {
     $("save").click();
   }
 });
-ScientificStudio.mountScientificViewport($("viewportRoot"),$("views"),[$("isoBox"),$("comparisonTools"),$("flowTools")],
-  axis=>scene.reset({X:"right",Y:"back",Z:"top",Iso:"iso"}[axis]));
+ScientificStudio.mountScientificViewport($("viewportRoot"),$("views"),[$("isoBox"),$("comparisonTools")],
+  axis=>scene.reset({X:"right",Y:"front",Z:"top","-X":"left","-Y":"back","-Z":{az:0,el:-Math.PI/2},Iso:"iso"}[axis]));
 const scene = new Workbench(
   $("scene"),
   (type, index) => {
@@ -376,6 +376,49 @@ const scene = new Workbench(
     edited();
   },
 );
+ScientificStudio.bindView($("views"),()=>({
+  owner:current,scope:"momentrt."+current.view,
+  plane:!!scene.field&&["Clip","Slice"].includes(current.fieldPlots?.[current.view]?.view),
+  pose:{az:scene.az,el:scene.el,zoom:scene.zoom,pan:scene.pan,focusPoint:scene.focusPoint,
+    fitFront:scene.fitFront,perspective:current.perspective},
+  settings:{plot:current.fieldPlots?.[current.view],threshold:current.threshold},
+  restore:({perspective,...pose},settings)=>{
+    cancelAnimationFrame(scene.animation);
+    current.perspective=perspective;
+    Object.assign(scene,pose);
+    if(settings?.plot && current.fieldPlots?.[current.view]){
+      current.fieldPlots[current.view]=settings.plot;
+      current.threshold=settings.threshold;
+      syncFieldTools(current,true);
+    }
+    renderViewportTools();
+    scene.draw();
+  },
+  fit:()=>{
+    const part=current.group==="Sample"?current.samplePart:{type:current.selection,index:current.index};
+    const item=part&&current.model[part.type]?.[part.index];
+    if(!item||!Number.isFinite(item.x))return scene.reset();
+    cancelAnimationFrame(scene.animation);
+    scene.pan=[0,0];
+    scene.focusPoint=[item.x,item.y,item.z??0];
+    scene.fitFront=false;
+    scene.zoom=Math.max(1,Math.min(40,.78*current.model.width/Math.max(item.sizeX||0,item.sizeY||0,item.sizeZ||0,2*(item.radius||0))));
+    scene.draw();
+  },
+  capture:canvas=>canvas,refresh:()=>scene.draw()
+}));
+ScientificStudio.bindView($("meshViewport"),()=>({
+  owner:meshDisplay.tab, scope:"momentrt.mesh",
+  pose:{camera:meshDisplay.rig?.pose,perspective:current.perspective},
+  settings:{meshView:current.meshView},
+  restore:({camera,perspective},settings)=>{
+    meshDisplay.rig.restore("iso",camera);
+    current.perspective=perspective;
+    if(settings)current.meshView=settings.meshView;
+    display("mesh");
+  },
+  fit:()=>meshDisplay.rig.focus("iso"),capture:meshDisplay.capture
+}),$("viewport"));
 function canDeleteObject(type, index) {
   const objects = current.model[type];
   return !current.busy && !!objects?.[index] && (type === "spheres" || objects.length > 1);
@@ -647,11 +690,9 @@ function render() {
   $("viewportBar").dataset.mode=group;
   sections.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
   fields.classList.toggle("measurements", group === "Results" && !!result?.grid);
-  const sceneMenu = $("sceneMenu");
   const resultsBar = $("renderModes");
   resultsBar.hidden = group !== "Results" || !result?.grid;
   if (resultsBar.hidden && $("plot-settings").matches(":popover-open")) $("plot-settings").hidePopover();
-  sceneMenu.replaceChildren();
   if(group!=="Mesh") ScientificStudio.mountMeshTools($("meshDock"),null);
   if (group !== "Studies") $("studySetup").setAttribute("aria-expanded","false");
   $("editor").classList.toggle("studyWorkspace", group === "Studies");
@@ -1211,7 +1252,6 @@ function render() {
     if (result.grid) {
       $("comparisonTools").replaceChildren();
       if (volumeView) comparisonTools($("comparisonTools"));
-      geometryPanel(sceneMenu, current);
       const { grid } = result,
         { width, depth } = model,
         [nx, ny, nz] = grid.shape;
@@ -1958,23 +1998,40 @@ function syncFieldTools(tab,scalar) {
   const plots=tab.fieldPlots??={};
   const plot=plots[tab.view]??={
     view:legacy==="slices"?"Slice":legacy==="isosurfaces"?"Isosurface":"Volume",
-    palette:"Auto",mapping:"asinh",cross:true,nestedLevels:legacy==="isosurfaces",
+    ...ScientificStudio.fieldDefaults,mapping:"asinh",nestedLevels:legacy==="isosurfaces",
   };
   const ready=scene.tab===tab && scene.fieldView===tab.view && scene.field;
   const log=!flux && !!ready && scene.logAvailable;
   if(ready && !log && plot.mapping==="log")plot.mapping="asinh";
   $("isoBox").hidden=!ready || flux || plot.view!=="Isosurface";
+  const available=!!tab.result?.flux&&(flux||tab.view==="solve"&&!tab.comparison&&!tab.result.effect);
+  const bounds=scene.range??(flux?[0,tab.result?.flux?.maximum]:[scene.min,scene.max]);
+  const update=()=>{syncFieldTools(tab,true);if(ready||flux)scene.draw()};
   ScientificStudio.mountFieldControls(host,heading,{
-    view:flux?$("flowMode").value:plot.view,appearance:plot,capabilities:{log,vectors:!!tab.result?.flux && (flux || tab.view==="solve" && !tab.comparison && !tab.result.effect),asinh:true,signed:!!ready?.signed,contours:true,oblique:true,planeOffset:true},
+    view:flux?"Streamlines":plot.view,
+    appearance:{...plot,ghost:plot.ghost??true},
+    objects:tab.result?.grid?fieldObjects(tab):undefined,
+    capabilities:{log,vectors:available,asinh:true,signed:!!ready?.signed,contours:true,oblique:true,
+      maximum:!!ready&&scene.min<scene.max,linked:!tab.comparison,mesh:true,solids:true,
+      light:document.documentElement.classList.contains("light"),
+      flowName:available&&!flux?"Flux":undefined,
+      lines:flux||available&&(plot.view==="Slice"&&plot.sliceFlow||plot.view==="Surface"&&plot.paths),
+      animate:flux&&plot.mode==="Streamlines"},
+    limits:(ready||flux)&&bounds[1]>bounds[0]?{low:bounds[0],high:bounds[1],manual:!!scene.range,set:range=>{
+      scene.range=range??null;update();
+    }}:undefined,
+    stream:flux?{mode:plot.mode??"Arrows",region:plot.region??"all",
+      regions:tab.model.sources.map((s,i)=>"Near S"+(i+1)+" · y = "+s.y+" mm"),
+      set:(mode,region)=>{Object.assign(plot,{mode,region});update()}}:undefined,
     select:view=>{
       if(view==="Streamlines"){
-        $("flowMode").value=view;
+        (plots.flux??={...ScientificStudio.fieldDefaults,mapping:"asinh"}).mode="Streamlines";
         if(!flux)select("Results",0,true,"flux");
-        else $("flowMode").dispatchEvent(new Event("input",{bubbles:true}));
+        else update();
         return;
       }
       if(flux){
-        (tab.fieldPlots.solve??={palette:"Auto",mapping:"asinh",cross:true}).view=view;
+        (tab.fieldPlots.solve??={...ScientificStudio.fieldDefaults,mapping:"asinh"}).view=view;
         select("Results",0,true,"solve");
         return;
       }
@@ -1984,8 +2041,24 @@ function syncFieldTools(tab,scalar) {
     },
     change:patch=>{
       Object.assign(plot,patch);
-      syncFieldTools(tab,true);
-      if(ready || flux)scene.draw();
+      if(patch.overlay){
+        for(const project of [tab,scene.peer?.field?tab.comparison:null]){
+          if(!project || project.plots.mesh || project.plots.overlayPending)continue;
+          const plots=project.plots;
+          plots.overlayPending=true;
+          evaluate(project,"mesh").then(data=>{
+            if(!data.figure?.data.some(t=>t.name?.toLowerCase().includes("edge")))throw Error("No mesh edges available");
+            Object.assign(plots,{mesh:data.figure,cellData:data.cellData,stats:data.stats,surface:data.surface});
+          }).catch(error=>{
+            plot.overlay=false;
+            if(tab===current)notify(error.message);
+          }).finally(()=>{
+            delete plots.overlayPending;
+            if(tab===current&&tab.fieldPlots?.[tab.view]===plot)update();
+          });
+        }
+      }
+      update();
     },
   });
 }

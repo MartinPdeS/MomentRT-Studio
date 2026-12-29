@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Use the shared 3D plot settings and camera controls. Inspect oblique sections, mesh intersections, labeled contours and animated flux paths.
+- Probe a linked section, set manual color limits, control individual geometry guides and export annotated views.
+
 - Compare layer and inclusion effects from the Results sidebar and restore the original field with one click.
 
 ## [0.11.1] - 2026-12-29

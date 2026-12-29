@@ -1,14 +1,14 @@
 {
   "Scientific-Renderer": {
-    "version": "0.5.1",
+    "version": "0.5.2",
     "files": {
-      "../momentrt_studio/assets/studio-renderer.js": "f057900f9547fe6279a78c69e1a688b5516259431ee908e556e6c5db9969952d"
+      "../momentrt_studio/assets/studio-renderer.js": "3ed5a014b96278dacbb786c1649bf51875a7c1cff4010b8bc4477f2659598062"
     }
   },
   "Scientific-Studio": {
-    "version": "0.4.1",
+    "version": "0.4.2",
     "files": {
-      "src/scientific-studio.js": "3714ea4d744d006ba6be8b6c85c3b11f141b69e610bc9d3077561f3e2e1ad48e"
+      "src/scientific-studio.js": "2034f7d8e594d3489f400b02404a8409ef44aff51821e0156fbc6a7ccd31f5b8"
     }
   }
 }

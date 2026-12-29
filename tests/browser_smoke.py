@@ -72,6 +72,9 @@ try:
         assert not page.locator(".partList").count()
         assert "Model components" not in page.inner_text("#inspector")
         assert page.evaluate("current.grid && current.frame && scene.perspective > 0")
+        # Wait for the resized canvas to reproject the model before picking a contact.
+        page.wait_for_function("""() => scene.canvas.width === Math.floor(scene.container.clientWidth * scene.ratio)
+            && scene.canvas.height === Math.floor(scene.container.clientHeight * scene.ratio)""")
         for kind in ("sources", "detectors"):
             position = page.evaluate("""kind => {
                 const {x,y,z=0}=current.model[kind][0];
@@ -317,7 +320,9 @@ try:
             elif label == "Clip":
                 oblique = page.get_by_label("Oblique plane")
                 oblique.check()
-                assert page.locator("#slicePlayback").is_hidden()
+                page.locator("#slicePlayback").get_by_label("Plane position").fill("650")
+                assert page.evaluate("current.fieldPlots.solve.offset") == 0.65
+                if not oblique.is_visible(): settings.click()
                 oblique.uncheck()
             elif label == "Isosurface":
                 switch = page.get_by_label("Three levels")
@@ -346,8 +351,16 @@ try:
         settings.click()
         page.select_option("#palette", "Marine")
         page.select_option("#colorScale", "asinh")
+        page.locator(".field-objects summary").first.click()
         assert page.get_by_role("checkbox", name="Inclusion 1").is_checked()
         assert page.get_by_role("checkbox", name="Inclusion 2").is_checked()
+        first = page.get_by_role("checkbox", name="Inclusion 1")
+        first.uncheck()
+        assert not first.is_checked()
+        first.check()
+        opacity = page.locator("#plot-settings").get_by_label("Object opacity", exact=True)
+        opacity.fill("0.45")
+        assert opacity.input_value() == "0.45"
         page.keyboard.press("Escape")
         page.locator("#dashboard nav").get_by_text("Energy", exact=True).click()
         assert page.get_by_role("button", name="Collapse results", exact=True).is_visible()

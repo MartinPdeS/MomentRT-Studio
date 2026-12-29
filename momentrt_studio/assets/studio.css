@@ -559,50 +559,6 @@ summary {
     gap: 4px;
   }
 }
-#flowTools {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  flex-wrap: wrap;
-  border-top: 1px solid var(--line);
-  padding: 9px 14px;
-  color: var(--mute);
-  font-size: 12px;
-}
-#flowTools label {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  margin: 0;
-  color: var(--ink);
-}
-#flowTools input {
-  width: 105px;
-  accent-color: #349dfc;
-  padding: 0;
-  height: 24px;
-}
-#flowTools .shortChoices { flex-wrap: nowrap; }
-#flowTools .shortChoices button { flex: auto; white-space: nowrap; }
-#flowTools select {
-  width: auto;
-  height: 28px;
-}
-#flowTools span {
-  margin-left: auto;
-}
-@media (max-width: 800px) {
-  #flowTools {
-    gap: 6px;
-    padding: 4px 8px;
-  }
-  #flowTools span {
-    margin: 0;
-  }
-  #flowTools input {
-    width: 70px;
-  }
-}
 #legend i.signed {
   background: linear-gradient(90deg, #2bcaff 18%, #262838 50%, #ff821a 81%, #fffabf);
   color: white;
@@ -961,72 +917,6 @@ summary {
   #tabs {
     min-width: 60px;
   }
-}
-#sceneMenu .geometryPanel h3 {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 12px;
-  line-height: 24px;
-  padding-bottom: 5px;
-}
-#sceneMenu .geometryPanel h3 span {
-  font-size: 11px;
-  color: var(--mute);
-  font-weight: 500;
-}
-#sceneMenu .geometryList span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-#sceneMenu .geometryList :is(i, input, small) {
-  flex-shrink: 0;
-}
-#sceneMenu .geometryList small {
-  color: var(--mute);
-}
-.geometryList {
-  padding: 5px 0;
-  border-top: 1px solid var(--line);
-}
-#sceneMenu .geometryList label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-  padding: 5px 0;
-  cursor: pointer;
-  font-size: 12px;
-}
-#sceneMenu .geometryList strong {
-  font-size: 12px;
-  color: var(--ink);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.geometryList label:hover {
-  color: var(--blue);
-}
-.geometryList label:has(input:not(:checked):is([type="checkbox"])) span {
-  color: var(--mute);
-}
-.geometryList input[type="checkbox"] {
-  width: 14px;
-  height: 14px;
-  margin: 0;
-  accent-color: #3484dd;
-  cursor: pointer;
-}
-.geometryList i {
-  height: 8px;
-  width: 8px;
-  border-radius: 50%;
-}
-.geometryList small {
-  margin-left: auto;
-  font-size: 11px;
 }
 #fields.inclusionEditor .objects {
   gap: 5px;
@@ -1737,21 +1627,6 @@ button {
 #comparisonTools select {
   max-width: 170px;
 }
-#sceneMenu .geometryList label {
-  padding: 7px 0;
-}
-#sceneMenu .overlayOpacity input {
-  flex: 1;
-  min-width: 0;
-  height: 18px;
-  accent-color: var(--blue);
-}
-#sceneMenu .overlayOpacity output {
-  width: 4ch;
-  text-align: right;
-  color: var(--blue);
-}
-
 #splitter {
   background: linear-gradient(var(--mute), var(--mute)) center / 38px 2px no-repeat var(--panel);
 }
@@ -2399,3 +2274,5 @@ header #actions .stop {background:#ae353c;color:white}
 #meshLegend span {display:inline-block;width:45%;height:8px;margin:0 6px;border-radius:4px}
 @media(max-width:900px){
 }
+
+#linkedSection {width:48%;min-width:0;height:100%;border-left:1px solid var(--line);background:var(--area)}

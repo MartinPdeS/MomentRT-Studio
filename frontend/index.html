@@ -150,23 +150,10 @@
               <div id="second" hidden>
                 <canvas class="volume"></canvas><canvas class="drawing"></canvas><span class="viewName"></span>
               </div>
+              <canvas id="linkedSection" aria-label="Linked section" hidden></canvas>
               <div id="probe"></div>
             </div>
             <div id="comparisonTools" hidden></div>
-            <div id="flowTools" hidden>
-              <label
-                >Flow<select id="flowMode">
-                  <option>Arrows</option>
-                  <option>Streamlines</option>
-                </select></label
-              ><label>Arrow density<input type="range" id="density" min="5" max="16" value="10" /></label>
-              <label
-                >Region<select id="region">
-                  <option value="all">Whole sample</option>
-                </select></label
-              >
-              <span>Surface z = 0 · +z into sample</span>
-            </div>
           <div id="meshViewport" hidden><span id="meshCaption"></span>
             <div id="meshSection" class="studio-mesh-section" hidden>
               <button data-normal="X">X</button><button data-normal="Y">Y</button><button data-normal="Z">Z</button>
@@ -309,7 +296,6 @@
     </footer>
     <section id="plot-settings" popover="auto" role="dialog" aria-label="Plot settings">
       <div id="plotHeading"></div>
-      <div id="sceneMenu"></div>
     </section>
     <dialog id="paletteDialog">
       <div class="spread">

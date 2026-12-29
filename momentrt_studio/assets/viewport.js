@@ -45,10 +45,27 @@ class Workbench {
     this.volume = container.querySelector("#volume,.volume");
     this.probe = document.querySelector("#probe");
     this.legend = $("legend");
-    this.flowTools = document.getElementById("flowTools");
-    this.region = document.getElementById("region");
-    this.density = document.getElementById("density");
     this.owner = owner;
+    this.pan=[0,0];
+    ScientificStudio.registerPicker(this.canvas,{
+      unit:"mm",
+      project:point=>this.project(...point),
+      pick:e=>{
+        const m=this.tab.model;
+        if(this.field){
+          const sample=this.gridRenderer?.pick(e.offsetX,e.offsetY);
+          if(!sample)return;
+          const value=sampleGrid(this.field,...sample);
+          if(!Number.isFinite(value))return;
+          return {point:[(sample[0]-.5)*m.width,(sample[1]-.5)*m.width,sample[2]*m.depth],
+            label:(["Isosurface","Volume"].includes(this.tab.fieldPlots?.[this.tab.view]?.view)?"Top face · ":"")+value.toPrecision(5)+" "+(this.field.unit??"W/m²")};
+        }
+        const item=this.hit(e)?.item;
+        if(item)return {point:[item.x,item.y,item.z??0],label:"Center · "+[item.x,item.y,item.z??0].map(n=>+n.toPrecision(4)).join(", ")+" mm"};
+        const xy=this.plane(e,0);
+        if(xy&&Math.max(...xy.map(Math.abs))<=m.width/2)return {point:[...xy,0]};
+      }
+    });
     if (owner) {
       this.legend = document.createElement("div");
       for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel", "wheel"])
@@ -67,21 +84,25 @@ class Workbench {
         );
       return;
     }
-    this.flowTools.oninput = () => {
-      syncFieldTools(this.tab,true);
-      this.flowHint =
-        $("flowMode").value === "Streamlines"
-          ? "Approximate streamlines from sampled flux · Arrows indicate direction"
-          : "Arrows show projected direction · Color shows strength";
-      this.probe.textContent = this.flowHint;
-      this.draw();
-    };
     this.reset();
     new ResizeObserver(() => this.draw()).observe(container);
     this.canvas.ondblclick = (e) => {
       if (this.tab.tool === "measure") return;
       const hit = this.hit(e);
+      if(this.field){
+        const point=this.gridRenderer?.pick(e.offsetX,e.offsetY);
+        if(point){
+          const m=this.tab.model;
+          this.pan=[0,0];
+          this.focusPoint=[(point[0]-.5)*m.width,(point[1]-.5)*m.width,point[2]*m.depth];
+          this.fitFront=false;
+          this.zoom=2.34;
+          this.draw();
+          return;
+        }
+      }
       if (!hit?.item) return this.reset();
+      this.pan=[0,0];
       this.focusPoint = [hit.item.x, hit.item.y, hit.item.z ?? 0];
       this.fitFront = false;
       this.zoom = 2;
@@ -106,6 +127,23 @@ class Workbench {
     this.canvas.onpointerdown = (e) => {
       cancelAnimationFrame(this.animation);
       const fromPeer = e.target !== this.canvas;
+      if(e.button===1){
+        e.preventDefault();
+        if(!fromPeer)this.canvas.setPointerCapture(e.pointerId);
+        this.drag={pan:this.pan,x:e.offsetX,y:e.offsetY};
+        return;
+      }
+      const plot=this.tab.fieldPlots?.[this.tab.view];
+      if(!fromPeer&&this.field&&e.button===0&&(e.shiftKey||e.altKey)&&["Slice","Clip"].includes(plot?.view)){
+        const axis=this.sliceAxis??2;
+        const normal=plot.normal??[0,1,2].map(i=>Number(i===axis));
+        const start=plot.normal?plot.offset??.5:this.slicePlanes?.[axis]??.5;
+        ScientificStudio.planeDrag(e,this.canvas,normal,start,
+          n=>{Object.assign(plot,{normal:n,offset:start,cross:false});this.draw()},
+          offset=>{Object.assign(plot,{normal,offset,cross:false});this.draw()});
+        this.canvas.addEventListener("lostpointercapture",()=>syncFieldTools(this.tab,true),{once:true});
+        return;
+      }
       const obj = fromPeer ? null : this.hit(e);
       if (this.field && this.tab.drawLine && !fromPeer) {
         const point = this.plane(e, 0);
@@ -168,6 +206,12 @@ class Workbench {
     };
     this.canvas.onpointermove = (e) => {
       const drag = this.drag;
+      if(drag?.pan){
+        this.pan=[drag.pan[0]+(e.offsetX-drag.x)/e.target.clientWidth,
+          drag.pan[1]+(e.offsetY-drag.y)/e.target.clientHeight];
+        this.draw();
+        return;
+      }
       if (!drag) {
         const hit = this.hit(e);
         this.canvas.style.cursor = this.tab.drawLine ? "crosshair" : hit ? "move" : "grab";
@@ -225,7 +269,7 @@ class Workbench {
       } else {
         this.fitFront = false;
         this.az = drag.az - (e.offsetX - x) * 0.009;
-        this.el = Math.max(0, Math.min(Math.PI / 2, drag.el + (e.offsetY - y) * 0.008));
+        this.el = Math.max(-Math.PI/2, Math.min(Math.PI / 2, drag.el + (e.offsetY - y) * 0.008));
       }
       this.draw();
     };
@@ -244,7 +288,10 @@ class Workbench {
       cancelAnimationFrame(this.animation);
       e.preventDefault();
       this.fitFront = false;
-      this.zoom = Math.min(4, Math.max(0.4, this.zoom * Math.exp(-e.deltaY * 0.001)));
+      const next=Math.max(.12,Math.min(80,this.zoom*ScientificStudio.wheelInput(e).factor));
+      this.pan=[e.offsetX/e.target.clientWidth,e.offsetY/e.target.clientHeight].map((at,i)=>
+        this.pan[i]+(at-.5-this.pan[i])*(1-next/this.zoom));
+      this.zoom=next;
       this.draw();
     };
   }
@@ -298,6 +345,7 @@ class Workbench {
   reset(preset = "iso") {
     cancelAnimationFrame(this.animation);
     this.focusPoint = null;
+    this.pan=[0,0];
     const az =
       typeof preset === "object"
         ? preset.az
@@ -352,7 +400,7 @@ class Workbench {
       const i = key === "radius" ? 3 : axis;
       if ((key === "z" && type !== "spheres") || (key === "radius" && center.sizeX !== undefined)) continue;
       const [x, y] = this.project(center.x, center.y, center.z ?? 0);
-      const color = ["#ff737d", "#4adead", "#7cb8ff", "#f9cb73"][i];
+      const color = ScientificStudio.handleColors[i];
       const projection = i === 3 ? 1 : Math.hypot(this.right[i], this.down[i]);
       if (projection < 0.15) continue;
       const dx = i === 3 ? -0.8 : this.right[i] / projection,
@@ -394,39 +442,73 @@ class Workbench {
     }
     ctx.restore();
   }
-  drawMesh(opacity) {
-    const plots = this.tab.plots;
-    if (!plots.edgePoints) {
-      const trace = plots.mesh?.data.find((item) => item.name?.toLowerCase().includes("edge"));
-      if (!trace) return;
-      plots.edgePoints = ["x", "y", "z"].map(axis => meshColumn(trace[axis]));
+  drawMesh(opacity,color) {
+    const {mesh,cellData}=this.tab.plots;
+    if(!mesh||!cellData)return;
+    const {view,cut,planes,axis,oblique}=this.gridPlot;
+    const {width,depth}=this.tab.model;
+    if(this.overlayMesh?.mesh!==mesh){
+      const trace=mesh.data.find(t=>t.name==="Sample boundary");
+      const [x,y,z,i,j,k]=["x","y","z","i","j","k"].map(key=>meshColumn(trace[key]));
+      const points=Array.from(x,(px,index)=>[px,y[index],z[index]-depth/2]);
+      this.overlayMesh={mesh,points,nodes:meshColumn(cellData.nodes),i,j,k};
     }
-    const [x, y, z] = plots.edgePoints;
-    const ctx = this.ctx;
-    ctx.save();
+    const cache=this.overlayMesh;
+    const key=JSON.stringify([view,cut,planes,axis,oblique]);
+    if(cache.key!==key){
+      const {points,nodes,i,j,k}=cache;
+      const faces=[];
+      if(view==="Surface"){
+        for(let n=0;n<i.length;n++)faces.push([points[i[n]],points[j[n]],points[k[n]]]);
+      }else{
+        const cuts=view==="Slice"&&!oblique&&axis===-1?
+          planes.map((v,d)=>[+(d===0),+(d===1),+(d===2),(v-.5)*(d===2?depth:width)]):[cut];
+        for(const plane of cuts){
+          intersectCells(points,nodes,plane.slice(0,3),plane[3],polygon=>faces.push(polygon));
+        }
+      }
+      Object.assign(cache,{key,faces});
+    }
+    const linked=$("linkedSection");
+    const inset=!this.owner&&!linked.hidden?linked.getContext("2d"):null;
+    const ctx=this.ctx;
     ctx.beginPath();
-    for (let i = 0; i < x.length - 1; i += 3) {
-      if (!Number.isFinite(x[i]) || !Number.isFinite(x[i + 1])) continue;
-      ctx.moveTo(...this.project(x[i], y[i], z[i]));
-      ctx.lineTo(...this.project(x[i + 1], y[i + 1], z[i + 1]));
+    inset?.beginPath();
+    for(const face of cache.faces){
+      const center=face.reduce((p,q)=>p.map((v,i)=>v+q[i]/face.length),[0,0,0]);
+      if(inset && Math.abs(center[0]*cut[0]+center[1]*cut[1]+center[2]*cut[2]-cut[3])<1e-6*width){
+        inset.moveTo(...this.sectionProject(face[0]));
+        for(let i=1;i<face.length;i++)inset.lineTo(...this.sectionProject(face[i]));
+        inset.closePath();
+      }
+      // Skip the far side of the sample and faces hidden by a nearer cut.
+      const hit=this.gridRenderer.pick(...this.project(center[0],center[1],center[2]+depth/2));
+      if(!hit||hit.some((v,i)=>Math.abs((v-.5)*(i===2?depth:width)-center[i])>1e-5*width))continue;
+      const path=face.map(([x,y,z])=>this.project(x,y,z+depth/2));
+      ctx.moveTo(...path[0]);
+      for(let i=1;i<path.length;i++)ctx.lineTo(...path[i]);
+      ctx.closePath();
     }
-    ctx.globalAlpha = opacity;
-    ctx.strokeStyle = "#65abdf";
-    ctx.lineWidth = 0.55;
-    ctx.stroke();
-    ctx.restore();
+    for(const context of inset?[ctx,inset]:[ctx]){
+      context.save();
+      context.globalAlpha=opacity;
+      context.strokeStyle=color;
+      context.lineWidth=.85;
+      context.stroke();
+      context.restore();
+    }
   }
-  drawStreams() {
-    const flux = this.flux,
-      m = this.tab.model;
+  drawStreams(flux,plot) {
+    const {region="all",density=ScientificStudio.fieldDefaults.density}=plot;
+    const m = this.tab.model;
     // Integrate directions from nearby sampled FEM vectors, never extrapolate past the sample.
-    if (flux.paths?.density !== this.density.value || flux.paths?.region !== this.region.value) {
+    if (flux.paths?.density !== density || flux.paths?.region !== region) {
       const step = Math.min(m.width, m.depth) / 50;
       const lines = [];
       for (const [index, s] of m.sources.entries()) {
-        if (this.region.value !== "all" && index !== +this.region.value) continue;
-        for (let i = 0; i < +this.density.value; i++) {
-          const seed=[s.x+((2*i)/(+this.density.value-1)-1)*s.radius,s.y,.01];
+        if (region !== "all" && index !== Number(region)) continue;
+        for (let i = 0; i < density; i++) {
+          const seed=[s.x+((2*i)/(density-1)-1)*s.radius,s.y,.01];
           const radius=Math.max(m.step,Math.max(m.width,m.depth)/10);
           const line=this.traceStreamline(seed,step,([x,y,z])=>{
             if(Math.max(Math.abs(x),Math.abs(y))>m.width/2 || z<0 || z>m.depth)return;
@@ -443,11 +525,18 @@ class Workbench {
           lines.push(line);
         }
       }
-      flux.paths = { lines, density: this.density.value, region: this.region.value };
+      flux.paths = { lines, density, region };
     }
     for (const line of flux.paths.lines) {
       const points = line.map((p) => this.project(...p));
       this.path(points, null, "#61ddd8cf", 1.6);
+      if(this.flux&&plot.animate){
+        const [x,y]=points[Math.floor(performance.now()/55)%points.length];
+        this.ctx.fillStyle="#ffffff";
+        this.ctx.beginPath();
+        this.ctx.arc(x,y,2.7,0,Math.PI*2);
+        this.ctx.fill();
+      }
       for (let i = 6; i < points.length; i += 13) {
         const [x, y] = points[i],
           angle = Math.atan2(y - points[i - 1][1], x - points[i - 1][0]);
@@ -534,21 +623,14 @@ class Workbench {
   show(tab, field) {
     if (this.tab !== tab) {
       cancelAnimationFrame(this.animation);
-      if (this.tab) this.tab.camera = {az:this.az,el:this.el,zoom:this.zoom,fitFront:this.fitFront,focusPoint:this.focusPoint};
+      if (this.tab) this.tab.camera = {az:this.az,el:this.el,zoom:this.zoom,fitFront:this.fitFront,pan:this.pan,focusPoint:this.focusPoint};
+      this.pan=[0,0];
       Object.assign(this,tab.camera ?? {az:Math.PI/4,el:.56,zoom:1,fitFront:false,focusPoint:null});
     }
     this.legend.oncontextmenu = null;
     this.range = null;
     this.stopSlices();
     this.flux = tab.view === "flux" ? tab.result.flux : null;
-    this.flowTools.hidden = !this.flux;
-    if (this.flux && this.lastFlux !== this.flux) {
-      this.lastFlux = this.flux;
-      this.region.length = 1;
-      tab.model.sources.forEach((source, index) =>
-        this.region.add(new Option("Near S" + (index + 1) + " · y = " + source.y + " mm", String(index))),
-      );
-    }
     this.tab = tab;
     this.marker = null;
     this.fieldView = tab.view;
@@ -581,17 +663,18 @@ class Workbench {
     this.probe.textContent = "";
     if (this.flux) {
       this.flowHint =
-        $("flowMode").value === "Streamlines"
+        this.tab.fieldPlots.flux.mode === "Streamlines"
           ? "Approximate streamlines from sampled flux · Arrows indicate direction"
           : "Arrows show projected direction · Color shows strength";
       this.probe.textContent = this.flowHint;
       this.legend.hidden = false;
+      syncFieldTools(tab,true);
       this.fluxValues = this.flux.samples.map(([, , , x,y,z])=>Math.hypot(x,y,z));
     }
     this.draw();
   }
   stopSlices() {
-    if (!this.slicePlanes) return;
+    if (!this.slicePlanes && !$("slicePlayback").childElementCount) return;
     this.slicePlanes = null;
     ScientificStudio.mountSlices($("slicePlayback"), null);
   }
@@ -599,18 +682,23 @@ class Workbench {
     ScientificStudio.mountScale(this.legend, {
       values,colors,unit,low,high,scaleFactor,log,logFloor:0,manual:!!this.range,
       reference:this.peer?.field?.values,
-      reset:()=>{this.range=null;this.draw()},
+      reset:()=>{this.range=null;syncFieldTools(this.tab,true);this.draw()},
       set:([a,b])=>{
         if(this.field?.signed){
           const radius=Math.abs(a!==low?a:b);
           if(!radius)return;
           this.range=[-radius,radius];
         } else this.range=[a,b];
+        syncFieldTools(this.tab,true);
         this.draw();
       },
     });
   }
   draw() {
+    if(!this.owner){
+      const plot=this.tab?.fieldPlots?.[this.tab.view];
+      $("linkedSection").hidden=!(this.field&&!this.peer?.field&&plot?.view==="Slice"&&plot.linked);
+    }
     const w = this.container.clientWidth,
       h = this.container.clientHeight;
     if (!this.tab || w < 60 || h < 60 || this.container.hidden) return;
@@ -618,7 +706,7 @@ class Workbench {
       d = m.depth,
       a = m.width / 2,
       ctx = this.ctx;
-    this.ratio = Math.min(devicePixelRatio, 2);
+    this.ratio = Math.min(2, Math.max(devicePixelRatio, w*h<1200000 ? 1.5 : 1));
     const width=Math.floor(w*this.ratio), height=Math.floor(h*this.ratio);
     if (this.canvas.width !== width || this.canvas.height !== height) {
       this.canvas.width=width;
@@ -653,6 +741,9 @@ class Workbench {
       const [x, y] = this.project(...focus);
       this.center = [w - x, h - y];
     }
+    const pan=(this.owner??this).pan;
+    this.center[0]+=pan[0]*w;
+    this.center[1]+=pan[1]*h;
     const light = document.documentElement.classList.contains("light");
     const ink = light ? "#284767" : "#b9d1ea",
       wire = light ? "#4177aa99" : "#85c4ff80";
@@ -706,10 +797,17 @@ class Workbench {
       ctx.restore();
     }
     if (this.field) this.renderVolume(w, h);
-    const geometry = this.field || this.flux ? overlayState(this.tab) : null;
+    else this.gridPlot=this.peakField=this.overlayMesh=null;
+    const owner=this.owner??this;
+    const plot=owner.tab.fieldPlots?.[owner.tab.view];
+    const geometry = this.field || this.flux ? {...overlayState(this.tab)} : null;
+    const view=this.flux?"Streamlines":plot?.view;
+    if(geometry&&["Slice","Isosurface","Streamlines"].includes(view)){
+      geometry.opacity=plot.ghost===false?0:(plot.shellOpacity??ScientificStudio.shellOpacity(view));
+    }
     const layers = sampleLayers(m);
     if (geometry) {
-      const visible = layers.filter((layer) => !geometry.hidden.has(layer.id));
+      const visible = layers.filter((layer) => geometry.opacity>0&&!geometry.hidden.has(layer.id));
       const left = top.reduce((i, point, j) => (point[0] < top[i][0] ? j : i), 0);
       let lastLabel = -20;
       for (const { name, start, end, color } of visible) {
@@ -767,9 +865,19 @@ class Workbench {
       top.forEach((p, i) => this.path([p, bottom[i]], null, wire));
       this.path(top, null, wire, 1.4);
     }
-    if (geometry && !geometry.hidden.has("mesh")) this.drawMesh(geometry.opacity);
+    if (this.field && plot.overlay && ["Surface","Slice","Clip"].includes(view)){
+      const style=ScientificStudio.meshAppearance(light);
+      this.drawMesh(plot.meshOpacity??style.meshOpacity,plot.meshColor??style.meshColor);
+    }
     if (this.flux) this.drawFlux({ w, h, light });
-    if (this.flux && $("flowMode").value === "Streamlines") this.drawStreams();
+    cancelAnimationFrame(this.markerFrame);
+    if(this.flux&&plot.mode==="Streamlines"){
+      this.drawStreams(this.flux,plot);
+      if(plot.animate)this.markerFrame=requestAnimationFrame(()=>this.draw());
+    }else if(this.field&&!this.owner&&!this.tab.comparison&&this.tab.view==="solve"&&!this.tab.result.effect&&this.tab.result.flux
+      &&(view==="Slice"&&plot.sliceFlow||view==="Surface"&&plot.paths)){
+      this.drawStreams(this.tab.result.flux,plot);
+    }
     this.objects = [];
     const labels = [];
     for (const type of ["spheres", "sources", "detectors"]) {
@@ -779,7 +887,7 @@ class Workbench {
         ordered.sort((a,b)=>depth(b)-depth(a));
       }
       ordered.forEach(({item,index}) => {
-        if ((geometry?.hidden ?? this.tab.hidden).has(type + index)) return;
+        if (geometry?.opacity===0 || (geometry?.hidden ?? this.tab.hidden).has(type + index)) return;
         const color = objectColor(type, item);
         const selected =
           this.hovered === item ||
@@ -829,7 +937,7 @@ class Workbench {
             (1 + this.perspective * (x * this.ray[0] + y * this.ray[1] + (z - d / 2) * this.ray[2]));
         // A circular disk projects to an axis-aligned ellipse for this camera.
         const disk = new Path2D();
-        disk.ellipse(px, py, r, type === "spheres" ? r : Math.max(2, r * u), 0, 0, Math.PI * 2);
+        disk.ellipse(px, py, r, type === "spheres" ? r : Math.max(2, r * Math.abs(u)), 0, 0, Math.PI * 2);
         ctx.save();
         ctx.globalAlpha = geometry?.opacity ?? item.opacity ?? 1;
         const glow = ctx.createRadialGradient(px - r * 0.2, py - r * 0.15, 0, px, py, r * 1.1);
@@ -837,8 +945,9 @@ class Workbench {
         glow.addColorStop(.38, color);
         glow.addColorStop(1, type==="spheres" ? "#34435c" : color+"88");
         ctx.fillStyle = glow;
-        ctx.shadowColor = color;
-        ctx.shadowBlur = geometry ? 0 : selected ? 10 : 3;
+        ctx.shadowColor = geometry ? "#00000052" : color;
+        ctx.shadowBlur = geometry ? Math.min(12,r*.22) : selected ? 10 : 3;
+        ctx.shadowOffsetY=geometry?Math.min(5,r*.1):0;
         ctx.fill(disk);
         if (geometry) ctx.globalAlpha = Math.sqrt(geometry.opacity);
         ctx.lineWidth = selected ? 3 : type === "spheres" && this.field ? 1 : 1.6;
@@ -846,7 +955,7 @@ class Workbench {
         ctx.stroke(disk);
         ctx.restore();
         this.objects.push({ type, index, item, path: disk });
-        labels.push({ label, px, py, rx: r, ry: type === "spheres" ? r : Math.max(2, r * u), color, item });
+        labels.push({ label, px, py, rx: r, ry: type === "spheres" ? r : Math.max(2, r * Math.abs(u)), color, item });
       });
     }
     if (!this.owner && this.field && this.tab.panel === "Section" && !this.tab.collapsed && this.tab.section) {
@@ -882,6 +991,15 @@ class Workbench {
         }
     }
     if (!this.owner && this.tab.view==="system" && this.tab.tool!=="measure") this.drawHandles();
+    if(this.field&&plot.showMax&&this.peak){
+      const [px,py]=this.project(...this.peak.point);
+      ctx.save();
+      ctx.fillStyle="#ffab5d";
+      ctx.beginPath();ctx.arc(px,py,4,0,2*Math.PI);ctx.fill();
+      ctx.restore();
+      labels.unshift({px,py,rx:4,ry:4,color:"#ffab5d",
+        label:"Max · "+this.peak.value.toPrecision(5)+" "+(this.field.unit??"W/m²")});
+    }
     // Reserve room for handles, nearby disks and earlier labels before drawing callouts.
     const occupied = labels.map(({ px, py, rx, ry }) => [px, py, rx, ry]);
     for (const object of this.objects) if (object.handle) occupied.push([object.px,object.py,10,10]);
@@ -905,7 +1023,7 @@ class Workbench {
           y < h - 33 &&
           !occupied.some(([a, b, dx, dy]) => Math.abs(a - x) < dx + half + 3 && Math.abs(b - y) < dy + 13),
       );
-      if (!position && item !== this.hovered) continue;
+      if (!position && item && item !== this.hovered) continue;
       const [x, y] = position ?? candidates[0];
       occupied.push([x, y, half, 10]);
       const start = x === px ? [px, py + Math.sign(y - py) * ry] : [px + Math.sign(x - px) * rx, py];
@@ -919,7 +1037,7 @@ class Workbench {
       ctx.stroke(badge);
       ctx.fillStyle = color;
       ctx.fillText(label, x, y + 4);
-      this.objects.find((object) => object.item === item).path.addPath(badge);
+      if(item)this.objects.find((object) => object.item === item).path.addPath(badge);
     }
     if (!this.owner && this.tab.view==="system" && this.tab.tool==="measure") {
       const points = this.tab.measurePoints ?? [];
@@ -955,14 +1073,15 @@ class Workbench {
     if (this.field || this.flux) ctx.fillText(`${m.width} × ${m.width} × ${m.depth} mm`, w / 2, h - 13);
   }
   drawFlux({ w, h, light }) {
+    const {region="all",density=ScientificStudio.fieldDefaults.density}=this.tab.fieldPlots.flux;
     const ctx = this.ctx,
       m = this.tab.model;
-    const spacing = Math.max(21, Math.min(56, (this.scale * Math.max(m.width, m.depth)) / Number(this.density.value)));
-    const source = this.region.value === "all" ? null : m.sources[Number(this.region.value)];
+    const spacing = Math.max(21, Math.min(56, (this.scale * Math.max(m.width, m.depth)) / Number(density)));
+    const source = region === "all" ? null : m.sources[Number(region)];
     // Choose one element per spatial bin. In a source band, favor the
     // nearest sampled center to the source's y coordinate at each x and z.
     const bins = new Map();
-    const pitch = Math.max(m.width, m.depth) / Number(this.density.value);
+    const pitch = Math.max(m.width, m.depth) / Number(density);
     for (const sample of this.flux.samples) {
       const [x, y, z] = sample;
       if (source && Math.abs(y - source.y) > Math.max(pitch / 2, m.step / 2)) continue;
@@ -989,7 +1108,7 @@ class Workbench {
     }
     // Keep stronger arrows when overlapping projections would hide the source region.
     this.arrows = [];
-    const gap = spacing * ($("flowMode").value === "Streamlines" ? 2.4 : 0.72);
+    const gap = spacing * (this.tab.fieldPlots.flux.mode === "Streamlines" ? 2.4 : 0.72);
     const plot=this.tab.fieldPlots.flux;
     const colors=ScientificStudio.palettes[plot.palette==="Auto"?"Marine":plot.palette];
     const palette=colors.map(hex=>hex.match(/[a-f0-9]{2}/gi).map(c=>parseInt(c,16)));
@@ -1066,7 +1185,7 @@ class Workbench {
           },
         });
       }
-    } else if(!this.owner) this.stopSlices();
+    } else if(!this.owner && !(plot.normal&&["Clip","Slice","Volume"].includes(view))) this.stopSlices();
     const axis=owner.sliceAxis??2;
     const size=[m.width,m.width,m.depth];
     const cut=[0,0,0,((owner.slicePlanes?.[axis]??.5)-.5)*size[axis]];
@@ -1074,18 +1193,100 @@ class Workbench {
     if(plot.normal) {
       const extent=size.reduce((sum,d,i)=>sum+d*Math.abs(plot.normal[i]),0);
       cut.splice(0,4,...plot.normal,extent*((plot.offset??.5)-.5));
+      if(!this.owner&&["Clip","Slice","Volume"].includes(view)){
+        this.slicePlanes=null;
+        ScientificStudio.mountPlaneOffset($("slicePlayback"),{
+          span:extent,unit:"mm",minimum:view==="Clip"?1:0,position:plot.offset??.5,
+          move:offset=>{plot.offset=offset;this.draw()},
+        });
+      }
     }
     const level=owner.tab.threshold??inverse((lower+upper)/2);
     const levels=view!=="Isosurface"?[]:plot.nestedLevels?
       [level-(high-low)*.15,level,level+(high-low)*.15]:[level];
     this.gridRenderer??=new owner.GridRenderer(this.volume);
-    this.gridRenderer.draw(w,h,{
+    const config={
       field:this.field,view,camera:this,size,low,high,colors,mapping:mode,factor,
       signed:this.field.signed,exponent:this.tab.view==="banana"?3:this.field.signed?2.4:1.25,
       planes:owner.slicePlanes,axis:plot.cross?-1:axis,cut,oblique:!!plot.normal,levels,
       transfer:plot.transfer,isolines:view==="Slice" && plot.isolines,
-    });
+    };
+    this.gridPlot=config;
+    this.gridRenderer.draw(w,h,config);
+    if(plot.showMax){
+      if(this.peakField!==this.field){
+        const {values,shape:[nx,ny,nz]}=this.field;
+        let index=0;
+        for(let i=1;i<values.length;i++)if(values[i]>values[index])index=i;
+        this.peakField=this.field;
+        this.peak={value:values[index],point:[
+          (Math.floor(index/(ny*nz))/(nx-1)-.5)*m.width,
+          (Math.floor(index/nz)%ny/(ny-1)-.5)*m.width,
+          (index%nz)/(nz-1)*m.depth]};
+      }
+    }
+    if(config.isolines&&plot.contourLabels){
+      // Locate crossings of the shader's mapped deciles on the frontmost slice.
+      const ctx=this.ctx,placed=[];
+      ctx.save();ctx.lineWidth=3;ctx.strokeStyle="#111";ctx.fillStyle="#fff";
+      for(let y=42;y<h-42&&placed.length<9;y+=23){
+        let last;
+        for(let x=28;x<w-28;x+=6){
+          const p=this.gridRenderer.pick(x,y);
+          if(!p){last=null;continue}
+          const value=map(sampleGrid(this.field,...p));
+          const t=10*(value-lower)/(upper-lower);
+          if(last&&Number.isFinite(t)&&Math.hypot(...p.map((v,i)=>v-last.p[i]))<.12){
+            const level=Math.ceil(Math.min(t,last.t));
+            if(level>0&&level<10&&level<=Math.max(t,last.t)&&t!==last.t){
+              const px=x-6*(t-level)/(t-last.t);
+              if(!placed.some(q=>q.level===level||Math.hypot((px-q.x)/70,(y-q.y)/22)<1)){
+                const text=String(+inverse(lower+(upper-lower)*level/10).toPrecision(3));
+                ctx.strokeText(text,px,y);ctx.fillText(text,px,y);
+                placed.push({level,x:px,y});
+              }
+            }
+          }
+          last={p,t};
+        }
+      }
+      ctx.restore();
+    }
     if(this.owner)return;
+    const linked=$("linkedSection");
+    if(!linked.hidden&&linked.clientWidth&&linked.clientHeight){
+      if(!this.linkedRenderer){
+        this.linkedRenderer=new owner.GridRenderer(document.createElement("canvas"));
+        ScientificStudio.registerPicker(linked,{
+          unit:"mm",
+          pick:e=>{
+            const p=this.linkedRenderer.pick(e.offsetX,e.offsetY);
+            if(!p||!this.field)return;
+            const value=sampleGrid(this.field,...p);
+            if(!Number.isFinite(value))return;
+            const {width,depth}=this.tab.model;
+            return {point:[(p[0]-.5)*width,(p[1]-.5)*width,p[2]*depth],
+              label:value.toPrecision(5)+" "+(this.field.unit??"W/m²")};
+          },
+          project:([x,y,z])=>this.sectionProject([x,y,z-this.tab.model.depth/2]),
+        });
+      }
+      const normal=cut.slice(0,3);
+      const r=Math.hypot(normal[0],normal[1]);
+      const right=r<1e-8?[1,0,0]:[normal[1]/r,-normal[0]/r,0];
+      const down=right.map((_,i)=>right[(i+1)%3]*normal[(i+2)%3]-right[(i+2)%3]*normal[(i+1)%3]);
+      const width=linked.clientWidth,height=linked.clientHeight;
+      const span=v=>size.reduce((sum,n,i)=>sum+n*Math.abs(v[i]),0);
+      const scale=.9*Math.min(width/span(right),height/span(down));
+      this.sectionProject=point=>[right,down].map((basis,i)=>
+        (i?height:width)/2+scale*basis.reduce((sum,v,k)=>sum+v*point[k],0));
+      this.linkedRenderer.draw(width,height,{...config,axis,oblique:true,
+        camera:{right,down,ray:normal,scale,perspective:0,center:[width/2,height/2]}});
+      if(linked.width!==width||linked.height!==height){linked.width=width;linked.height=height}
+      const ctx=linked.getContext("2d");
+      ctx.clearRect(0,0,width,height);
+      ctx.drawImage(this.linkedRenderer.gl.canvas,0,0);
+    }
     const unit=(this.field.effect?"Δ ":"")+(this.field.unit ?? "W/m²");
     $("isoBox").hidden=view!=="Isosurface";
     if(view==="Isosurface"){

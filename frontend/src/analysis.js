@@ -617,8 +617,6 @@ Object.assign(infoDescriptions, {
   compareMode:
     "Compare side by side or subtract the reference. Relative change divides that difference by the reference.",
   palette: "Change the color ramp. Signed differences use a fixed diverging ramp centered at zero.",
-  flowMode:
-    "Follow estimated streamlines through nearby sampled flux vectors, or inspect individual vectors with arrows.",
   Coupling: "Compare detector power as a percentage of total injected power. Select a bar to highlight that aperture.",
   Separation: "Plot coupling against distance from a source. Other sources remain active.",
   Line: "Enter the two endpoints in millimeters to sample the displayed field along a straight line.",
@@ -634,16 +632,12 @@ Object.assign(infoDescriptions, {
   "View 3D": "Recompute this row in a new project with the 3D volume display.",
 });
 
-function geometryPanel(menu, tab) {
-  const panel = document.createElement("section");
-  panel.className = "geometryPanel";
-  panel.innerHTML = "<h3>Layers &amp; objects<span></span></h3>";
+function fieldObjects(tab) {
   const split =
     tab.compareMode === "Split" &&
     tab.comparison?.result?.grid &&
     tab.view !== "flux";
-  const allChecks = [];
-  for (const project of split ? [tab, tab.comparison] : [tab]) {
+  return (split ? [tab,tab.comparison] : [tab]).map(project=>{
     const state = overlayState(project),
       m = project.model;
     const entries = sampleLayers(m).map(({ name, start, end, id, color }) => ({
@@ -662,87 +656,22 @@ function geometryPanel(menu, tab) {
         }),
       );
     }
-    if (
-      project.plots.mesh?.data.some((t) => t.name?.toLowerCase().includes("edge"))
-    )
-      entries.push({ id: "mesh", name: "Mesh overlay", color: "#65abdf", detail: "Edges" });
-    const group = document.createElement("div");
-    group.className = "geometryList";
-    const redraw = () => {
-      if (tab !== current) return;
-      if (tab.panel === "Section") dashboard();
-      if ($("plot").hidden) scene.draw();
-      else display(tab.view);
+    return {
+      title:split?(project===tab?"Active":"Reference")+" · "+m.name:"Layers & objects",
+      opacity:state.opacity,fade:value=>{state.opacity=value;syncFieldTools(tab,true);scene.draw()},
+      items:entries.map(item=>({...item,visible:!state.hidden.has(item.id)})),
+      toggle:(index,visible)=>{
+        for(const item of index===null?entries:[entries[index]]){
+          if(visible)state.hidden.delete(item.id);
+          else state.hidden.add(item.id);
+        }
+        if(tab.panel==="Section")dashboard();
+        syncFieldTools(tab,true);
+        scene.draw();
+      },
     };
-    const master = document.createElement("label");
-    master.innerHTML = '<input type="checkbox" data-info="overlay"><strong></strong>';
-    master.lastChild.textContent = split ? (project === tab ? "Active" : "Reference") + " · " + m.name : "All geometry";
-    group.append(master);
-    const opacity = document.createElement("label");
-    opacity.className = "overlayOpacity";
-    opacity.innerHTML =
-      'Opacity<input type="range" min="5" max="100" step="5" aria-label="Object opacity" data-info="overlayOpacity"><output></output>';
-    const range = opacity.querySelector("input");
-    range.value = Math.round(state.opacity * 100);
-    opacity.lastChild.value = range.value + "%";
-    range.oninput = () => {
-      state.opacity = range.valueAsNumber / 100;
-      opacity.lastChild.value = range.value + "%";
-      if ($("plot").hidden) scene.draw();
-    };
-    range.onchange = () => {
-      if (!$("plot").hidden) display(tab.view);
-    };
-    group.append(opacity);
-    const checks = [];
-    const sync = () => {
-      panel.querySelector("h3 span").textContent =
-        allChecks.filter((check) => check.checked).length + " / " + allChecks.length;
-      const count = checks.filter((check) => check.checked).length;
-      master.firstChild.checked = count === entries.length;
-      master.firstChild.indeterminate = count > 0 && count < entries.length;
-    };
-    for (const { id, name, color, detail } of entries) {
-      const label = document.createElement("label");
-      label.innerHTML = '<input type="checkbox" data-info="overlay"><i></i><span></span><small></small>';
-      const check = label.firstChild;
-      if (id === "mesh") check.dataset.info = "Mesh overlay";
-      check.checked = !state.hidden.has(id);
-      check.setAttribute("aria-label", name);
-      label.querySelector("i").style.background = color;
-      label.querySelector("span").textContent = name;
-      label.lastChild.textContent = detail;
-      check.onchange = () => {
-        if (check.checked) state.hidden.delete(id);
-        else state.hidden.add(id);
-        sync();
-        redraw();
-      };
-      checks.push(check);
-      group.append(label);
-    }
-    master.firstChild.onchange = () => {
-      checks.forEach((check, i) => {
-        check.checked = master.firstChild.checked;
-        const id = entries[i].id;
-        if (check.checked) state.hidden.delete(id);
-        else state.hidden.add(id);
-      });
-      sync();
-      redraw();
-    };
-    allChecks.push(...checks);
-    sync();
-    panel.append(group);
-  }
-  menu.append(panel);
+  });
 }
-Object.assign(infoDescriptions, {
-  overlayOpacity:
-    "Adjust the transparency of visible geometry and mesh edges. Labels and the solved field stay unchanged.",
-  overlay: "Toggle a geometry guide. The solved field, active materials and detector readings stay unchanged.",
-});
-
 // Keep the field traces and slider indices intact in Plotly's optional views.
 function appendPlotGeometry(tab, data) {
   const m = tab.model,
