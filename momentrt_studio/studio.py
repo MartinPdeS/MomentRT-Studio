@@ -73,12 +73,7 @@ def evaluate(
     model = settings.solver
     width, depth, display_step = settings.width, settings.depth, settings.display_step
     limit = settings.limit
-    if apertures is not None and (
-        action != "measure"
-        or not isinstance(apertures, list)
-        or not 1 <= len(apertures) <= 256
-        or any(type(value) not in (int, float) or not math.isfinite(value) or value <= 0 for value in apertures)
-    ):
+    if apertures is not None and (action != "measure" or not isinstance(apertures, list) or not 1 <= len(apertures) <= 256 or any(type(value) not in (int, float) or not math.isfinite(value) or value <= 0 for value in apertures)):
         raise ValueError("Provide 1–256 positive collection apertures for a measurement.")
     origin = (-width / 2, -width / 2, 0) * units.mm
     size = (width, width, depth) * units.mm
@@ -171,6 +166,10 @@ def evaluate(
         compute = project.get("compute", "cpu")
         linear_options = {} if compute == "direct" else dict(linear_solver="cg", backend=compute, precision="mixed" if compute == "metal" else "float64")
         transport = MomentRT.P1(boundaries=boundaries, retain_adjoint=action in ("sensitivity", "design"), workers=project.get("workers", 6), **linear_options)
+    elif project.get("angular", "3") != "3" or project.get("basis") == "Quadratic" or project.get("momentSolver", "LU") != "LU":
+        family = MomentRT.PN if model == "P3" else MomentRT.SPN
+        method = project.get("momentSolver", "LU").lower()
+        transport = family(order=int(project.get("angular", "3")), boundaries=boundaries, spatial_order=2 if project.get("basis") == "Quadratic" else 1, linear_solver=method, progress=(lambda residual: progress(f"{method.upper()} · relative residual {residual:.2e}")) if progress else None)
     else:
         transport = solvers[model](boundaries=boundaries)
     simulation = MomentRT.Simulation(
@@ -182,7 +181,7 @@ def evaluate(
     )
     scan = None
     started = time.perf_counter()
-    if project.get("adapt") == "Detector" and model == "P1" and action in ("solve", "measure", "matrix", "sensitivity", "design"):
+    if project.get("adapt") == "Detector" and action in ("solve", "measure", "matrix", "sensitivity", "design"):
         target = project.get("targetError", 1)
         steps = project.get("maxPasses", 5)
         monitor = project.get("monitor", 1)
@@ -196,9 +195,7 @@ def evaluate(
         physical = copy.copy(simulation)
         physical.medium = sample
         physical.source = disks[0] if len(disks) == 1 else MomentRT.SurfaceSourceGroup(sources=disks)
-        scan = physical.run_adaptive(
-            detector=f"D{monitor or 1}", tolerance=target / 100, max_iterations=steps, max_nodes=limit, refine_interfaces=True, all_detectors=monitor == 0, per_source=True
-        )
+        scan = physical.run_adaptive(detector=f"D{monitor or 1}", tolerance=target / 100, max_iterations=steps, max_nodes=limit, refine_interfaces=True, all_detectors=monitor == 0, per_source=True)
         mesh = scan.result.fluence.mesh
         node_count = math.prod(mesh.shape)
         simulation.mesh = mesh
@@ -219,10 +216,7 @@ def evaluate(
             "figure": mesh.plot(max_edges=25000, show=False),
             # Keep cell connectivity separate from the sampled wireframe. The
             # boundary trace contains all nodes in the solver's original order.
-            "cellData": {
-                key: {"dtype": dtype, "bdata": base64.b64encode(values.astype("<" + dtype).tobytes()).decode("ascii")}
-                for key, dtype, values in (("nodes", "u4", cells), ("quality", "f4", quality), ("size", "f4", np.cbrt(volumes)))
-            },
+            "cellData": {key: {"dtype": dtype, "bdata": base64.b64encode(values.astype("<" + dtype).tobytes()).decode("ascii")} for key, dtype, values in (("nodes", "u4", cells), ("quality", "f4", quality), ("size", "f4", np.cbrt(volumes)))},
             "stats": {
                 "nodes": node_count,
                 "elements": len(cells),
@@ -250,11 +244,13 @@ def evaluate(
             triangles = faces[first_face[changed]]
             for label in np.unique(owners):
                 indices = triangles[owners == label].astype("<u4")
-                interfaces.append({
-                    "name": sample.structures[label - 1].name,
-                    "inclusion": int(label - layer_count - 1) if label > layer_count else None,
-                    "indices": {"dtype": "u4", "bdata": base64.b64encode(indices.tobytes()).decode("ascii")},
-                })
+                interfaces.append(
+                    {
+                        "name": sample.structures[label - 1].name,
+                        "inclusion": int(label - layer_count - 1) if label > layer_count else None,
+                        "indices": {"dtype": "u4", "bdata": base64.b64encode(indices.tobytes()).decode("ascii")},
+                    }
+                )
         preview["figure"].update_layout(meta={"interfaces": interfaces})
         preview["surface"] = points[mesh.faces["z_min"], :2].tolist()
         if action == "mesh":
@@ -303,16 +299,15 @@ def evaluate(
         if not isinstance(result, MomentRT.SimulationResult):
             raise TypeError("Studio requires a steady-state monochromatic result.")
         if model == "P1":
-            response["performance"] = {
-                key: result.diagnostics[key] for key in ("assembly_seconds", "setup_seconds", "linear_solve_seconds", "matrix_bytes", "iterations") if key in result.diagnostics
-            }
+            response["performance"] = {key: result.diagnostics[key] for key in ("assembly_seconds", "setup_seconds", "linear_solve_seconds", "matrix_bytes", "iterations") if key in result.diagnostics}
             response["compute"] = f"{result.diagnostics.get('backend', 'cpu').upper()} · {result.diagnostics.get('precision', 'float64')} · {result.diagnostics['method'].upper()}"
+        response["residualHistory"] = list(result.diagnostics.get("residual_history", []))
+        response["unknowns"] = result.diagnostics.get("unknowns")
+        if "solver_method" in result.diagnostics:
+            response["compute"] = f"{'SP' if model == 'SP3' else 'P'}{project.get('angular', '3')} · {project.get('basis', 'Linear')} · {project.get('momentSolver', 'LU')}"
         response["readings"] = {key: item.collected_power.to("uW").magnitude for key, item in result.detectors.items()}
         if action in ("solve", "measure", "design"):
-            response["footprintErrors"] = {
-                name: float(abs((item.sampled_area / item.geometric_area).to("").magnitude - 1))
-                for name, item in result.detectors.items()
-            }
+            response["footprintErrors"] = {name: float(abs((item.sampled_area / item.geometric_area).to("").magnitude - 1)) for name, item in result.detectors.items()}
             if hasattr(result, "verify"):
                 response["verification"] = result.verify()
         if action == "measure" and apertures is not None:
@@ -384,7 +379,5 @@ def evaluate(
             response["negativeFluence"] = bool(np.min(result.fluence.values.magnitude) < 0)
             return response
 
-        response.update(
-            field_payload(result=result, settings=settings, view=project.get("view", "volume"), disks=disks, detectors=detectors, preview=preview, reference=bool(reference))
-        )
+        response.update(field_payload(result=result, settings=settings, view=project.get("view", "volume"), disks=disks, detectors=detectors, preview=preview, reference=bool(reference)))
     return response

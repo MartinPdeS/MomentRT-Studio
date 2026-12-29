@@ -53,6 +53,8 @@ class ProjectSettings:
             raise ValueError("Choose 1–64 CPU workers.")
         if project.get("compute", "cpu") not in ("direct", "cpu", "auto", "cuda", "metal"):
             raise ValueError("Unknown compute backend.")
+        if project.get("basis", "Linear") not in ("Linear", "Quadratic") or project.get("momentSolver", "LU") not in ("LU", "Schwarz", "GMRES") or project.get("angular", "3") not in ("3", "5", "7"):
+            raise ValueError("Check spatial basis, angular order and moment solver.")
         model = project["solver"]
         if model not in ("P1", "SP3", "P3") or action not in (
             "system",
@@ -90,7 +92,7 @@ class ProjectSettings:
         for key, value in project.items():
             if key in ("sources", "detectors", "spheres"):
                 continue
-            if key not in ("name", "sample", "solver", "compute", "adapt", "view", "meshType", "refine") and (type(value) not in (int, float) or not math.isfinite(value)):
+            if key not in ("name", "sample", "solver", "basis", "angular", "momentSolver", "compute", "adapt", "view", "meshType", "refine") and (type(value) not in (int, float) or not math.isfinite(value)):
                 raise ValueError(f"Enter a finite number for {key}.")
 
         width = project["width"]
@@ -100,6 +102,12 @@ class ProjectSettings:
             raise ValueError("Use dimensions of 0.1–100 mm and a mesh step of 0.01–100 mm.")
         nodes = (math.ceil(width / step) + 1) ** 2 * (math.ceil(depth / step) + 1)
         limit = {"P1": 25000, "SP3": 9000, "P3": 3500}[model]
+        if model != "P1":
+            # Bound dense harmonic block assembly and edge enrichment before meshing.
+            if model == "P3":
+                limit = {"3": 3500, "5": 1200, "7": 500}[project.get("angular", "3")]
+            if project.get("basis") == "Quadratic":
+                limit //= 6
         if nodes > limit:
             raise ValueError(f"Increase the mesh step. Studio limits {model} to {limit:,} grid nodes.")
 

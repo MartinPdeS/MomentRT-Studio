@@ -13,6 +13,7 @@ function normalize(input) {
     });
   if (model.meshType !== "Tetrahedral") throw Error("Unknown mesh type.");
   for (const key of ["adapt","monitor","targetError","maxPasses"]) model[key] ??= base[key];
+  for (const key of ["angular","basis","momentSolver"]) model[key] ??= base[key];
   model.compute ??= base.compute;
   model.workers ??= base.workers;
   model.sources ??= [{ x: sourceX, y: 0, radius: sourceRadius, power }];

@@ -17,7 +17,7 @@ function resultWarnings(report = "") {
 function statusLine() {
   const { model, result } = current;
   $("simulationStatus").classList.toggle("busy", !!current.busy);
-  $("modelName").textContent = model.solver + " · " + model.sample;
+  $("modelName").textContent = (model.solver==="P1"?"P1":model.solver.slice(0,-1)+model.angular) + " · " + model.sample;
   updateActivity();
   $("previous").hidden = !current.previous || !!result?.grid;
 }
@@ -119,14 +119,14 @@ simulation = MomentRT.Simulation(
     mesh=mesh,
     source=sources[0] if len(sources) == 1 else MomentRT.SurfaceSourceGroup(sources=sources),
     detectors=detectors,
-    solver=MomentRT.${choices.solver.includes(model.solver) ? model.solver : "P1"}(boundaries=boundaries${model.solver === "P1" ? ", retain_adjoint=True, workers=project['workers']" + (model.compute && model.compute !== "direct" ? ", linear_solver='cg', backend=project['compute'], precision='mixed' if project['compute'] == 'metal' else 'float64'" : "") : ""}),
+    solver=MomentRT.${model.solver==="P1" ? "P1" : model.angular==="3" && model.basis==="Linear" && model.momentSolver==="LU" ? model.solver : model.solver==="SP3" ? "SPN" : "PN"}(boundaries=boundaries${model.solver === "P1" ? ", retain_adjoint=True, workers=project['workers']" + (model.compute && model.compute !== "direct" ? ", linear_solver='cg', backend=project['compute'], precision='mixed' if project['compute'] == 'metal' else 'float64'" : "") : model.angular==="3" && model.basis==="Linear" && model.momentSolver==="LU" ? "" : ", order=int(project['angular']), spatial_order=2 if project['basis']=='Quadratic' else 1, linear_solver=project['momentSolver'].lower()"}),
 )
 report = simulation.validate()
 if not report.valid:
     raise ValueError(report.summary())
-if project["adapt"] == "Detector" and project["solver"] == "P1":
+if project["adapt"] == "Detector":
     scan = simulation.run_adaptive(detector=f"D{project['monitor'] or 1}", all_detectors=project["monitor"] == 0, per_source=True, tolerance=project["targetError"]/100,
-                                   max_iterations=project["maxPasses"], max_nodes=25000, refine_interfaces=True)
+                                   max_iterations=project["maxPasses"], max_nodes=${transportNodeLimit(model)}, refine_interfaces=True)
     result = scan.result
 else:
     result = simulation.run()
@@ -875,7 +875,7 @@ function updateActivity() {
     summary.className = "diagnosticSummary";
     const metrics = selected ?? result;
     for (const value of [
-      model.solver + " · " + model.sample,
+      (model.solver==="P1"?"P1":model.solver.slice(0,-1)+model.angular) + " · " + model.sample,
       selected && "Sample " + ((study.selected ?? study.inspected ?? 0) + 1),
       metrics?.compute,
       metrics?.solveSeconds != null && metrics.solveSeconds.toFixed(3) + " s",
@@ -992,8 +992,8 @@ function groupSettings(fields, group) {
       ["Field sampling", "displayStep"],
     ],
     Solver: [
-      ["Transport", "solver reflectance"],
-      ["Computation", "compute workers"],
+      ["Transport", "solver angular basis reflectance"],
+      ["Computation", "compute workers momentSolver"],
     ],
     Source: [
       ["Illumination", "wavelength power"],

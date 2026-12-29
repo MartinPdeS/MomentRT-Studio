@@ -51,7 +51,7 @@ def field_payload(
         "shape": display.mesh.shape,
         "values": display.values.to("W/m**2").magnitude.ravel().tolist(),
         "interpolated": True,
-        "nodalMinimum": float(nodal_values.min()),
+        "nodalMinimum": float(result.minimum_fluence.to("W/m**2").magnitude) if result.minimum_fluence is not None else float(nodal_values.min()),
     }
     response["grid"]["nodal"] = nodal_values.ravel().tolist()
     if reference:
@@ -62,10 +62,7 @@ def field_payload(
     for index, disk in enumerate(disks):
         positions[index, :, :2] = disk.position.to("mm").magnitude[:2]
     positions[:, :, 2] = np.linspace(0, depth, 101)
-    response["profiles"] = mesh._interpolate(
-        points=positions * units.mm,
-        values=nodal_values,
-    ).tolist()
+    response["profiles"] = result.fluence.sample_points(points=positions * units.mm).to("W/m**2").magnitude.tolist()
     response["nodes"] = np.column_stack((mesh.points.to("mm").magnitude.reshape(-1, 3), nodal_values)).tolist()
 
     # Select real element centers near regular bin centers, without

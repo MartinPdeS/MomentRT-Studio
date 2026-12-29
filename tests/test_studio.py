@@ -159,7 +159,7 @@ def test_fitted_mesh_and_display_independence() -> None:
     assert np.median(columns["quality"]) == pytest.approx(stats["qualityMedian"])
     assert np.sum(columns["size"].astype(float) ** 3) == pytest.approx(stats["volume"])
     boundary = preview["figure"].data[0]
-    interface, = preview["figure"].layout.meta["interfaces"]
+    (interface,) = preview["figure"].layout.meta["interfaces"]
     assert interface["name"] == "Upper layer" and interface["inclusion"] is None
     ids = np.frombuffer(base64.b64decode(interface["indices"]["bdata"]), dtype="<u4").reshape(-1, 3)
     assert np.unique(ids, axis=0).shape == ids.shape
@@ -474,9 +474,7 @@ def test_remeasure_angular_collection():
     np.testing.assert_allclose(result["collection"], [result["readings"]["D1"], second["readings"]["D1"]], rtol=1e-10)
 
 
-@pytest.mark.parametrize(
-    "invalid", [{"workers": 0}, {"workers": 1.5}, {"adapt": "Unknown"}, {"compute": "Unknown"}, {"width": float("inf")}, {"detectors": [{"radius": 1, "x": 1, "y": 0, "beam": 1}]}]
-)
+@pytest.mark.parametrize("invalid", [{"workers": 0}, {"workers": 1.5}, {"adapt": "Unknown"}, {"compute": "Unknown"}, {"width": float("inf")}, {"detectors": [{"radius": 1, "x": 1, "y": 0, "beam": 1}]}])
 def test_preflight_guards(invalid):
     """Reject invalid projects before any native mesh construction."""
     with pytest.raises(ValueError):
@@ -511,10 +509,7 @@ def test_design_gradient_and_skin_selectivity() -> None:
     assert result["adjointResidual"] < 1e-7
     derivative = -result["readings"]["D1"] * result["lossLengths"]["Background"]
     for step in (1e-4, 5e-5, 2.5e-5):
-        powers = [
-            momentrt_studio.studio.evaluate(project={**PROJECT, "baseAbsorption": PROJECT["baseAbsorption"] + sign * step}, action="measure")["readings"]["D1"]
-            for sign in (-1, 1)
-        ]
+        powers = [momentrt_studio.studio.evaluate(project={**PROJECT, "baseAbsorption": PROJECT["baseAbsorption"] + sign * step}, action="measure")["readings"]["D1"] for sign in (-1, 1)]
         assert derivative == pytest.approx((powers[1] - powers[0]) / (2 * step), rel=5e-5)
     skin = momentrt_studio.studio.evaluate(project={**PROJECT, "sample": "Skin"}, action="design")
     assert skin["lossLengths"]["Dermis"] > 0
@@ -573,3 +568,18 @@ def test_material_spectra_and_interpolation() -> None:
     for invalid in (dict(nm=750), dict(table=measured["table"][::-1]), dict(source="")):
         with pytest.raises(ValueError):
             solve(project={**measured, **invalid}, action="spectrum")
+
+
+def test_moment_verification() -> None:
+    """Check exact residual updates and separate spatial stopping evidence."""
+    project = dict(PROJECT, solver="P3", step=1.5, basis="Quadratic", angular="3", momentSolver="Schwarz")
+    log = []
+    result = momentrt_studio.studio.evaluate(project=project, action="measure", progress=log.append)
+    assert result["valid"] and result["unknowns"] > 0
+    assert result["residualHistory"][-1] < 1e-9
+    assert sum("relative residual" in line for line in log) == len(result["residualHistory"])
+    assert "convergence" not in result
+    refined = momentrt_studio.studio.evaluate(project=dict(project, basis="Linear", adapt="Detector", maxPasses=3), action="measure")
+    assert len(refined["convergence"]["cells"]) == 3
+    with pytest.raises(ValueError):
+        momentrt_studio.studio.evaluate(project=dict(project, angular="8"), action="measure")

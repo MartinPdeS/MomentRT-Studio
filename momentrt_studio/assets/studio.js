@@ -50,7 +50,7 @@ const base = {
   name: "Contact sensor",
   sample: "Uniform",
   solver: "P1",
-  compute: "cpu",
+  compute: "cpu", angular:"3", basis:"Linear", momentSolver:"LU",
   workers: 6,
   view: "volume",
   width: 6,
@@ -133,7 +133,7 @@ const groups = {
   ],
   Solver: [
     "play",
-    ["solver", "reflectance", "compute", "workers"],
+    ["solver", "angular", "basis", "reflectance", "momentSolver", "compute", "workers"],
     "Uniform Robin faces. Effective diffuse reflectance applies to all six faces. SP3 and P3 require zero reflectance.",
   ],
   Lab: ["layers", [], "Accuracy, materials, instruments, reconstruction and field comparison"],
@@ -164,11 +164,12 @@ const labels = {
   contactDistance: "Distance",
   displayStep: "Display step",
   solver: "Transport",
-  compute: "Compute",
+  compute: "Compute", angular:"Angular order", basis:"Elements", momentSolver:"Linear solver",
   workers: "CPU workers",
   reflectance: "Reflectance",
 };
 const choices = {
+  angular:["3","5","7"], basis:["Linear","Quadratic"], momentSolver:["LU","Schwarz","GMRES"],
   adapt: ["Manual", "Detector"],
   refine: ["Both", "Sources", "Detectors", "None"],
   sample: ["Uniform", "Layered", "Skin"],
@@ -491,13 +492,18 @@ const meshSizes = {
     [0.45, 0.3],
   ],
 };
+function transportNodeLimit(model) {
+  if(model.solver==="P1") return 25000;
+  const nodes=model.solver==="SP3"?9000:({3:3500,5:1200,7:500})[model.angular];
+  return Math.floor(nodes/(model.basis==="Quadratic"?6:1));
+}
 function meshSummary() {
   statusLine();
   const panel = $("meshSummary"),
     stats = current.plots.stats;
   if (!panel) return;
   const { solver } = current.model;
-  const limit = { P1: 25000, SP3: 9000, P3: 3500 }[solver];
+  const limit = transportNodeLimit(current.model);
   panel.innerHTML = "<h5>Mesh statistics</h5>";
   if (!stats) return;
   panel.insertAdjacentHTML(
@@ -669,7 +675,7 @@ function render() {
   const sections = $("sections");
   const stages = [
     ["Sample","geometry","Model"],["sources","source"],["detectors","detector"],["spheres","inclusion"],
-    ["Mesh","mesh","Compute"],["Solver","solver"],["Results","results","Analyze"],["Studies","studies"],["Lab","lab"],
+    ["Mesh","mesh","Compute"],["Solver","solver"],["Results","results","Analyze"],["Verification","physics"],["Studies","studies"],["Lab","lab"],
   ];
   ScientificStudio.mountNavigation(sections,{
     active:type || group,
@@ -679,10 +685,11 @@ function render() {
       runs:{open:()=>{current.dock="Queue";updateActivity()},title:"Run queue and history"},
     },
     items:stages.map(([key,icon,section])=>({
-      key,icon,section,label:types[key]?types[key]+"s":key,disabled:key==="Results"&&!result,
+      key,icon,section,label:types[key]?types[key]+"s":key,disabled:key==="Verification"?!result?.grid:key==="Results"&&!result,
       help:groups[types[key]||key]?.[2]
     })),
     select:key=>{
+      if(key==="Verification") return showVerification();
       select(key,key===type?idx:0,key!=="Lab",key==="Results"&&result?.grid?"solve":"system");
     }
   });
@@ -834,6 +841,10 @@ function render() {
       SP3: ["Two coupled moments","Φ = u − ⅔ v","J = −D₁∇u"],
       P3: ["16 angular moments","L ≈ Σ cℓₘ Yℓₘ  (ℓ = 0…3)","Φ = √(4π) c₀₀"]
     };
+    if (model.angular!=="3" || model.basis==="Quadratic" || model.momentSolver!=="LU") {
+      equations.P3=[(+model.angular+1)**2+" angular moments","L ≈ Σ cℓₘ Yℓₘ  (ℓ = 0…"+model.angular+")","Φ = √(4π) c₀₀"];
+      equations.SP3=[(+model.angular+1)/2+" even moments","Simplified Legendre expansion","Angular order "+model.angular];
+    }
     const [title,equation,relation] = equations[model.solver];
     const card = document.createElement("section");
     card.className = "transportEquation";
@@ -944,7 +955,7 @@ function render() {
   for (const key of names) {
     if (fiber && fiberOptions(type).includes(key)) continue;
     if (group === "Mesh") {
-      if (["adapt", "monitor", "targetError", "maxPasses"].includes(key) && model.solver !== "P1") continue;
+
       if (["monitor", "targetError", "maxPasses"].includes(key) && model.adapt !== "Detector") continue;
       if (key === "adapt") fields.insertAdjacentHTML("beforeend", "<h5>Adaptive mesh · on Solve</h5>");
       if (model.refine === "None" && ["contactStep", "contactDistance"].includes(key)) continue;
@@ -964,7 +975,7 @@ function render() {
           density:{
             active:sizes.findIndex(([step,contact])=>step===model.step && (!local || contact===model.contactStep)),
             hints:sizes.map(([step,contact])=>step+" mm"+(local?" / "+contact+" mm at contacts":"")),
-            adaptive:model.solver==="P1" ? model.adapt==="Detector" : undefined,
+            adaptive:model.adapt==="Detector",
             adaptiveHelp:"Refine during Solve until detector readings converge or the pass or node limit is reached.",
             disabled:!!busy,
             apply:i=>{
@@ -984,6 +995,7 @@ function render() {
       if (key === "refine") fields.insertAdjacentHTML("beforeend", "<h5>Contact refinement</h5>");
     }
     if (skin && group === "Sample" && !["name", "sample", "width", "depth", "anisotropy"].includes(key)) continue;
+    if (model.solver === "P1" && ["angular","basis","momentSolver"].includes(key)) continue;
     if (model.solver !== "P1" && ["compute", "workers"].includes(key)) continue;
     if (skin && key === "anisotropy" && !model.spheres.length) continue;
     if (model.sample !== "Layered" && (key.startsWith("layer") || key === "thickness")) continue;
@@ -998,7 +1010,7 @@ function render() {
     }
     else if (choices[key]) for (const option of choices[key]) {
       const devices = { direct: "CPU · LU", auto: "Auto · CG", cpu: "CPU · CG", metal: "Metal GPU", cuda: "CUDA GPU" };
-      const entry = new Option(key === "compute" ? devices[option] : option, option);
+      const entry = new Option(key === "compute" ? devices[option] : key==="solver" && option!=="P1" ? option.slice(0,-1)+model.angular : key==="momentSolver" && option==="Schwarz" ? "Two-level Schwarz" : option, option);
       if (key === "compute") entry.disabled = !supportedDevices.includes(option);
       input.add(entry);
     }
@@ -1361,7 +1373,22 @@ function render() {
       }
       checks.append(stats);
 
-      fields.append(checks);
+      const quality=document.createElement("details");
+      quality.className="settingsCard qualityCard";
+      quality.open=true;
+      quality.innerHTML="<summary>Solution quality</summary>";
+      for (const [label,pass] of Object.entries({...result.verification,"Mesh change":result.convergence?result.convergence.stop==="Target reached":null})) {
+        if(!["Linear residual","Power balance","Nonnegative fluence","Mesh change"].includes(label))continue;
+        const row=document.createElement("div");
+        row.textContent=label;
+        const state=document.createElement("span");
+        state.textContent=pass==null?"Unchecked":pass?"Pass":"Review";
+        state.dataset.state=pass==null?"pending":String(pass);
+        row.append(state);
+        quality.append(row);
+      }
+      button(quality,"Open verification",showVerification);
+      fields.append(quality,checks);
     } else {
       const report = document.createElement("pre");
       report.textContent = result.report;
@@ -2269,7 +2296,7 @@ const infoDescriptions = {
   beam: "Specify relative radiance inside the launch cone. P3 retains the azimuth of a tilted beam.",
   sigma: "Angular standard deviation of the truncated Gaussian radiance in degrees.",
   coreIndex: "Enter the fiber index for single-pass unpolarized Fresnel transmission. Zero disables this loss.",
-  adapt: "Detector refines tetrahedra near contacts, interfaces and sensitive regions during P1 solves.",
+  adapt: "Detector refines tetrahedra near contacts, interfaces and sensitive regions during transport solves.",
   monitor: "Check every source separately and together at the selected detectors. The largest change controls refinement.",
   targetError: "Stop after two successive changes below this threshold and aperture area errors within 5%. This estimates mesh sensitivity only.",
   maxPasses: "Limit the number of solves including the starting mesh.",
@@ -2277,9 +2304,12 @@ const infoDescriptions = {
   contactStep: "Set the target element size near the selected disks. Smaller elements can improve aperture sampling.",
   contactDistance: "Set how far local mesh refinement extends around each selected contact.",
   displayStep: "Set the spacing of the interpolated volume in mm. This changes rendering detail only.",
+  basis:"Quadratic tetrahedra add edge unknowns. The sampled viewport and detector integration use the quadratic basis.",
+  angular:"Higher angular orders require more memory. Compare readings across orders.",
+  momentSolver:"Two-level Schwarz reports relative residuals while solving. LU and GMRES report the final residual.",
   compute: "Choose CPU LU or conjugate gradients. Auto keeps double precision. Metal uses single precision with double-precision residual correction. GPU runtimes are optional.",
   workers: "Maximum CPU threads for matrix assembly and independent CG source columns, from 1 to 64.",
-  solver: "Select P1 diffusion, simplified SP3 or full P3. Higher orders require more memory.",
+  solver: "Select P1 diffusion, simplified or full angular moments. Higher orders require more memory.",
   reflectance: "Set the fraction of diffuse light reflected back at every face. SP3 and P3 require zero.",
   x: "Move the object's center along x, measured from the middle of the sample.",
   y: "Move the object's center along y, measured from the middle of the sample.",
@@ -2492,4 +2522,54 @@ function openModelCommands(){
         ]);
       }
       commandMenu(entries);
+}
+
+
+function showVerification() {
+  const result=current.result;
+  if (!result?.grid) return;
+  const dialog=$("transportVerification"), scan=result.convergence;
+  const model=current.solvedModel || current.model;
+  const history=result.residualHistory?.length ? result.residualHistory : [result.linearResidual].filter(Number.isFinite);
+  $("qualityState").textContent=scan?.stop || "Mesh not checked";
+  $("qualityText").textContent=scan ? scan.detector+" · "+scan.cells.length+" meshes · Target "+scan.target+"%" :
+    "Choose Detector refinement in Mesh and solve to compare successive meshes.";
+  $("qualityMethod").textContent=(result.compute || model.solver)+(result.unknowns?" · "+result.unknowns.toLocaleString()+" unknowns":"");
+  $("qualitySettings").onclick=()=>{dialog.close();select("Mesh")};
+  $("qualityExport").onclick=()=>download("verification.json",JSON.stringify({model,checks:result.verification,convergence:scan,residuals:history,readings_uW:result.readings,energy_uW:result.energy},null,2));
+  const table=$("qualityChecks");
+  table.replaceChildren();
+  for(const [name,pass] of Object.entries(result.verification||{})){
+    const row=table.insertRow();
+    row.insertCell().textContent=name;
+    const value=row.insertCell();
+    value.textContent=pass==null?"Unavailable":pass?"Pass":"Review";
+    value.dataset.state=String(pass);
+  }
+  const plot=$("qualityPlot"),body=$("qualityRows");
+  const display=$("qualityDisplay");
+  display.options[0].disabled=!scan;
+  display.value=scan?"mesh":"linear";
+  dialog.showModal();
+  display.onchange=()=>{
+    const spatial=display.value==="mesh";
+    const values=spatial ? scan.changes : history;
+    const x=values.map((_,i)=>i+(spatial?1:0));
+    const traces=[{x,y:values,mode:"lines+markers",marker:{size:8,color:"#42c6a5"},line:{color:"#42c6a5"},hovertemplate:"%{y:.3g}"+(spatial?"%":"")+"<extra></extra>"}];
+    if(spatial) traces.push({x,y:x.map(()=>scan.target),mode:"lines",line:{dash:"dash",color:"#42c6a5"},fill:"tozeroy",fillcolor:"rgba(66,198,165,.09)",hoverinfo:"skip"});
+    const ink=getComputedStyle(dialog).color;
+    Plotly.react(plot,traces,{margin:{l:65,r:15,t:12,b:38},paper_bgcolor:"transparent",plot_bgcolor:"transparent",font:{color:ink},showlegend:false,
+      xaxis:{title:{text:spatial?"Mesh":"Residual sample"},dtick:x.length<12?1:undefined,showgrid:false},
+      yaxis:{type:spatial||values.some(v=>v<=0)?"linear":"log",ticksuffix:spatial?"%":"",gridcolor:"rgba(143,149,160,.2)",rangemode:spatial?"tozero":"normal"}
+    },{displayModeBar:false,responsive:true});
+    body.replaceChildren();
+    const rows=spatial?[["Mesh","Elements","Max change","Area error"],...x.map((v,i)=>[v,scan.cells[i].toLocaleString(),values[i]==null?"—":+values[i].toPrecision(3)+"%",+scan.areaErrors[i].toPrecision(3)+"%"])]:
+      [["Sample","Relative residual"],...x.map((v,i)=>[v,values[i].toExponential(3)])];
+    for(const entries of rows){
+      const row=body.insertRow();
+      for(const value of entries)row.insertCell().textContent=value;
+    }
+  };
+  display.onchange();
+  dialog.onclose=()=>Plotly.purge(plot);
 }

@@ -717,3 +717,21 @@ Choose **Y** to see the layer depths.
 The overlays show the original design. They do not mask the solved field or change detector readings.
 Visibility choices carry across results for the same solve. Split views
 have separate controls for the active and reference projects.
+
+Moment solver and verification
+------------------------------
+
+Open **Solver** and choose the simplified or full family. Set angular order
+3, 5 or 7 independently of linear or quadratic spatial interpolation.
+Use **Two-level Schwarz** to see relative residuals as the solve runs.
+Mesh statistics show the base node limit for the selected method.
+Higher orders and quadratic elements reduce the interactive budget.
+
+Choose **Mesh → Refinement → Detector** to track one or all receivers.
+P1 uses adjoint indicators. Higher moments use detector-weighted field
+variation. Under **Analyze → Verification**, compare the maximum detector
+change and aperture error with the requested target and 5% area limit.
+Two consecutive accepted changes are required. The linear residual chart
+shows the last solve. LU and GMRES supply a final value only.
+Export JSON preserves the solved model and convergence history.
+Check angular order separately against an independent reference.

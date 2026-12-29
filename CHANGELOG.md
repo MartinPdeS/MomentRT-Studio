@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Choose angular orders 3, 5 and 7, quadratic spatial elements and two-level Schwarz in the moment solver inspector. Refine the mesh using monitored detectors.
+- Open Verification to inspect detector changes, footprint errors and solver residuals. Export evidence with the solved configuration. Requires MomentRT 0.21.x.
+
 ## [0.11.2] - 2026-12-29
 
 - Use the shared 3D plot settings and camera controls. Inspect oblique sections, mesh intersections, labeled contours and animated flux paths.

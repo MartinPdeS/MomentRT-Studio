@@ -443,6 +443,14 @@ try:
         page.wait_for_selector("#state:text-is('Solved')", timeout=95000)
         page.locator(".analysisHeader").get_by_text("Convergence", exact=True).click()
         assert page.evaluate("current.result.convergence.cells.length") == 3
+        page.locator("#sections").get_by_text("Verification", exact=True).click()
+        dialog=page.get_by_role("dialog",name="Verification",exact=True)
+        assert dialog.is_visible()
+        assert dialog.locator("#qualityRows tr").count()==4
+        dialog.get_by_label("Verification chart").select_option("linear")
+        assert dialog.locator("#qualityRows tr").count()>=2
+        dialog.get_by_label("Close verification").click()
+        assert not dialog.is_visible()
         page.locator(".analysisTools").get_by_text("Power", exact=True).click()
         page.locator(".analysisHeader").get_by_text("Matrix", exact=True).click()
         page.get_by_text("Run matrix", exact=True).click()

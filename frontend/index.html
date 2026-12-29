@@ -297,6 +297,22 @@
     <section id="plot-settings" popover="auto" role="dialog" aria-label="Plot settings">
       <div id="plotHeading"></div>
     </section>
+    <dialog id="transportVerification" aria-labelledby="qualityTitle">
+      <form method="dialog" class="spread"><h2 id="qualityTitle">Verification</h2><button aria-label="Close verification">×</button></form>
+      <div class="qualityLayout">
+        <section>
+          <h3>Mesh convergence</h3><strong id="qualityState"></strong><p id="qualityText"></p>
+          <table id="qualityChecks"></table>
+          <p>Mesh convergence checks spatial sensitivity. Compare angular orders or reference measurements separately.</p>
+          <div class="tools"><button id="qualitySettings">Mesh settings</button><button id="qualityExport">Export JSON</button></div>
+        </section>
+        <section>
+          <div class="spread"><h3>Solver diagnostics</h3><select id="qualityDisplay" aria-label="Verification chart"><option value="mesh">Mesh change</option><option value="linear">Linear residual</option></select></div>
+          <p id="qualityMethod"></p><div id="qualityPlot"></div>
+          <div class="qualityScroll"><table id="qualityRows"></table></div>
+        </section>
+      </div>
+    </dialog>
     <dialog id="paletteDialog">
       <div class="spread">
         <input id="query" placeholder="Find a command…" aria-label="Find a command" /><button
