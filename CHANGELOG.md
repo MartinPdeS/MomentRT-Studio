@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.11.2] - 2026-12-29
+
 - Use the shared 3D plot settings and camera controls. Inspect oblique sections, mesh intersections, labeled contours and animated flux paths.
 - Probe a linked section, set manual color limits, control individual geometry guides and export annotated views.
 
@@ -119,7 +121,8 @@
 - Add axis-aligned box inclusions and eight examples for comparing orientation, depth, material contrast and contact layouts.
 - Compare layer contrast against the background material with the same fitted mesh and inclusions.
 
-[Unreleased]: https://github.com/MartinPdeS/MomentRT-Studio/compare/v0.11.1...HEAD
+[Unreleased]: https://github.com/MartinPdeS/MomentRT-Studio/compare/v0.11.2...HEAD
+[0.11.2]: https://github.com/MartinPdeS/MomentRT-Studio/releases/tag/v0.11.2
 [0.11.1]: https://github.com/MartinPdeS/MomentRT-Studio/releases/tag/v0.11.1
 [0.11.0]: https://github.com/MartinPdeS/MomentRT-Studio/releases/tag/v0.11.0
 [0.10.0]: https://github.com/MartinPdeS/MomentRT-Studio/releases/tag/v0.10.0
