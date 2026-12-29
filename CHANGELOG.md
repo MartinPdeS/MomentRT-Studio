@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-29
+
 - Choose angular orders 3, 5 and 7, quadratic spatial elements and two-level Schwarz in the moment solver inspector. Refine the mesh using monitored detectors.
 - Open Verification to inspect detector changes, footprint errors and solver residuals. Export evidence with the solved configuration. Requires MomentRT 0.21.x.
 
@@ -124,7 +126,8 @@
 - Add axis-aligned box inclusions and eight examples for comparing orientation, depth, material contrast and contact layouts.
 - Compare layer contrast against the background material with the same fitted mesh and inclusions.
 
-[Unreleased]: https://github.com/MartinPdeS/MomentRT-Studio/compare/v0.11.2...HEAD
+[Unreleased]: https://github.com/MartinPdeS/MomentRT-Studio/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/MartinPdeS/MomentRT-Studio/releases/tag/v0.12.0
 [0.11.2]: https://github.com/MartinPdeS/MomentRT-Studio/releases/tag/v0.11.2
 [0.11.1]: https://github.com/MartinPdeS/MomentRT-Studio/releases/tag/v0.11.1
 [0.11.0]: https://github.com/MartinPdeS/MomentRT-Studio/releases/tag/v0.11.0
