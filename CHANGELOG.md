@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-30
+
 - Add an optional second 3D camera and use shared interactive charts for convergence, depth, line and radial profiles.
 
 ## [0.12.0] - 2026-12-29
@@ -128,7 +130,8 @@
 - Add axis-aligned box inclusions and eight examples for comparing orientation, depth, material contrast and contact layouts.
 - Compare layer contrast against the background material with the same fitted mesh and inclusions.
 
-[Unreleased]: https://github.com/MartinPdeS/MomentRT-Studio/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/MartinPdeS/MomentRT-Studio/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/MartinPdeS/MomentRT-Studio/releases/tag/v0.13.0
 [0.12.0]: https://github.com/MartinPdeS/MomentRT-Studio/releases/tag/v0.12.0
 [0.11.2]: https://github.com/MartinPdeS/MomentRT-Studio/releases/tag/v0.11.2
 [0.11.1]: https://github.com/MartinPdeS/MomentRT-Studio/releases/tag/v0.11.1
