@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-30
+
 - Link viewport probes to profiles, analyze curves and export figures. Crop scalar grids, adjust ray sampling, inspect isosurface crossings and calculate derived fields.
 
 ## [0.13.0] - 2026-12-30
@@ -132,7 +134,8 @@
 - Add axis-aligned box inclusions and eight examples for comparing orientation, depth, material contrast and contact layouts.
 - Compare layer contrast against the background material with the same fitted mesh and inclusions.
 
-[Unreleased]: https://github.com/MartinPdeS/MomentRT-Studio/compare/v0.13.0...HEAD
+[Unreleased]: https://github.com/MartinPdeS/MomentRT-Studio/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/MartinPdeS/MomentRT-Studio/releases/tag/v0.14.0
 [0.13.0]: https://github.com/MartinPdeS/MomentRT-Studio/releases/tag/v0.13.0
 [0.12.0]: https://github.com/MartinPdeS/MomentRT-Studio/releases/tag/v0.12.0
 [0.11.2]: https://github.com/MartinPdeS/MomentRT-Studio/releases/tag/v0.11.2
