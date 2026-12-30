@@ -709,6 +709,7 @@ summary {
   min-height: 0;
   flex: 1;
 }
+#alternate,
 #second,
 #scene {
   position: relative;
@@ -718,6 +719,9 @@ summary {
 #second {
   border-left: 1px solid var(--line);
 }
+#alternate { order: 2; min-height: 0 }
+#views > .studio-view-divider { order: 1; cursor: col-resize }
+#alternate canvas,
 #second canvas {
   position: absolute;
   inset: 0;
@@ -821,6 +825,8 @@ summary {
   #cube {
     width: 54px;
   }
+  #views > .studio-view-divider { cursor: row-resize }
+  #views:has(#alternate:not([hidden])),
   #views:has(#second:not([hidden])) {
     flex-direction: column;
   }

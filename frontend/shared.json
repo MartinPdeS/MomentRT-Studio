@@ -6,9 +6,9 @@
     }
   },
   "Scientific-Studio": {
-    "version": "0.4.2",
+    "version": "0.5.0",
     "files": {
-      "src/scientific-studio.js": "2034f7d8e594d3489f400b02404a8409ef44aff51821e0156fbc6a7ccd31f5b8"
+      "src/scientific-studio.js": "be55d22d8f913145e82ecb70b1b36d14324c5e9e114459c2c7bc4ace1c2d4cd4"
     }
   }
 }

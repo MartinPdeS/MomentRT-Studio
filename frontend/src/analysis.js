@@ -173,6 +173,8 @@ function chooseDetector(index) {
     scene.draw();
   }
 }
+const curvePlot = document.createElement("div");
+curvePlot.style.cssText = "flex:1;min-height:190px;min-width:0";
 const profileChart = document.createElement("div");
 profileChart.id = "profile";
 new ResizeObserver(() => {
@@ -203,6 +205,15 @@ function plotAnalysis(box, key) {
     const change = estimatedError;
     note = detector + " · " + stop + " · " + cells.length + " passes · " +
       (change == null ? "No change estimate" : "Two-pass estimate " + +change.toPrecision(3) + "%") + " · Area limit 5%";
+    box.append(curvePlot);
+    ScientificStudio.mountScientificPlot(curvePlot, {
+      horizontal: xTitle, vertical: yTitle, filename: "convergence",
+      series: traces.map(({name, x, y}) => ({name, x, y, style: "both"})),
+    });
+    const caption = document.createElement("small");
+    caption.textContent = note;
+    box.append(caption);
+    return;
   } else if (["Coupling", "Separation"].includes(key)) {
     const series = [tab];
     if (tab.comparison?.result?.grid) series.push(tab.comparison);
@@ -349,6 +360,43 @@ function plotAnalysis(box, key) {
     note = result.profiles
       ? "FEM interpolation below each source center"
       : "Nearest display-grid column below each source";
+  button(
+    nav,
+    "Normalize",
+    () => {
+      tab.normalized = !tab.normalized;
+      dashboard();
+    },
+    tab.normalized,
+  );
+  if (tab.normalized) {
+    for (const trace of traces) {
+      const peak = Math.max(...trace.y.map((v) => Math.abs(v)));
+      if (peak) trace.y = trace.y.map((v) => (v === null ? null : v / peak));
+    }
+    yTitle = "Fraction of peak magnitude";
+  }
+  if (locate) {
+    box.append(curvePlot);
+    ScientificStudio.mountScientificPlot(curvePlot, {
+      horizontal: xTitle, vertical: yTitle, filename: key.toLowerCase(),
+      accessibleName: key + " profile",
+      series: traces.map(({name, x, y, line, mode}) => ({
+        name, x, y, dashed: line?.dash === "dot", style: mode === "lines+markers" ? "both" : "line",
+      })),
+      onSample: point => {
+        if (!scene.field || current !== tab) return;
+        const paired = key !== "Radial" && tab.compareMode === "Split" && scene.peer?.field;
+        scene.marker = point ? locate(paired ? Math.floor(point.series / 2) : point.series,
+          point.index / Math.max(1, traces[point.series].x.length - 1)) : null;
+        scene.draw();
+      },
+    });
+    const caption = document.createElement("small");
+    caption.textContent = note;
+    box.append(caption);
+    return;
+  }
   const nonpositive = traces.some((t) => t.y.some((v) => v != null && v <= 0));
   const log = !nonpositive && !!tab.logCharts;
   const axis = button(
@@ -362,22 +410,6 @@ function plotAnalysis(box, key) {
   );
   axis.disabled = nonpositive;
   if (nonpositive) axis.title = "Log requires positive values";
-  if (key !== "Convergence") button(
-    nav,
-    "Normalize",
-    () => {
-      tab.normalized = !tab.normalized;
-      dashboard();
-    },
-    tab.normalized,
-  );
-  if (key !== "Convergence" && tab.normalized) {
-    for (const trace of traces) {
-      const peak = Math.max(...trace.y.map((v) => Math.abs(v)));
-      if (peak) trace.y = trace.y.map((v) => (v === null ? null : v / peak));
-    }
-    yTitle = "Fraction of peak magnitude";
-  }
   button(nav, "PNG", () => exportPlot(profile, "png")).className = "exportStart";
   button(nav, "SVG", () => exportPlot(profile, "svg"));
   box.append(profile);
@@ -403,13 +435,6 @@ function plotAnalysis(box, key) {
     },
     { responsive: true, displayModeBar: false },
   );
-  if (locate)
-    linkCursor(profile, (p) =>
-      locate(
-        tab.compareMode === "Split" && tab.comparison ? Math.floor(p.curveNumber / 2) : p.curveNumber,
-        p.pointNumber / (p.data.x.length - 1),
-      ),
-    );
   if (["Coupling", "Separation"].includes(key))
     profile.on("plotly_click", (e) => {
       const p = e.points[0];

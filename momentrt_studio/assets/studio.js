@@ -380,13 +380,21 @@ const scene = new Workbench(
 ScientificStudio.bindView($("views"),()=>({
   owner:current,scope:"momentrt."+current.view,
   plane:!!scene.field&&["Clip","Slice"].includes(current.fieldPlots?.[current.view]?.view),
-  pose:{az:scene.az,el:scene.el,zoom:scene.zoom,pan:scene.pan,focusPoint:scene.focusPoint,
-    fitFront:scene.fitFront,perspective:current.perspective},
-  settings:{plot:current.fieldPlots?.[current.view],threshold:current.threshold},
+  pose:{...scene.cameraPose(),perspective:current.perspective},
+  settings:{plot:current.fieldPlots?.[current.view],threshold:current.threshold,
+    layout:{extraView:!!current.extraView,linkCameras:!!current.linkCameras,split:current.split??50,
+      otherCamera:current.otherCamera,grid:current.grid,frame:current.frame}},
   restore:({perspective,...pose},settings)=>{
     cancelAnimationFrame(scene.animation);
     current.perspective=perspective;
     Object.assign(scene,pose);
+    if (settings?.layout) {
+      Object.assign(current,settings.layout);
+      if (scene.other && current.otherCamera) {
+        cancelAnimationFrame(scene.other.animation);
+        Object.assign(scene.other,current.otherCamera);
+      }
+    }
     if(settings?.plot && current.fieldPlots?.[current.view]){
       current.fieldPlots[current.view]=settings.plot;
       current.threshold=settings.threshold;
@@ -591,7 +599,28 @@ function renderViewportTools() {
   const mesh = current.view === "mesh";
   const host = mesh ? $("meshViews") : $("camera");
   if ($("viewActions").parentNode !== host) host.append($("viewActions"));
+  const plot = current.fieldPlots?.[current.view];
+  const available = !mesh && !current.comparison && !(plot?.view === "Slice" && plot.linked);
+  const added = available && !!current.extraView;
+  const percent = current.split ?? 50;
+  $("alternate").hidden = !added;
+  $("scene").style.flexGrow = added ? percent : 1;
+  $("alternate").style.flexGrow = 100 - percent;
+  const update = changes => {
+    Object.assign(current, changes);
+    renderViewportTools();
+    scene.draw();
+  };
   ScientificStudio.mountViewport($("viewActions"), {
+    views: available ? {
+      added, change: extraView => update({extraView}),
+      linked: !!current.linkCameras, link: linkCameras => update({linkCameras}),
+      divider: {host:$("views"), percent, change: split => update({split})},
+      layers: [
+        {label:"Floor grid", visible:!!current.grid, toggle:grid=>update({grid})},
+        {label:"Domain frame", visible:current.frame!==false, toggle:frame=>update({frame})},
+      ],
+    } : undefined,
     mesh: mesh ? {
       camera: !$("meshViewport").hidden,
       choices: [
@@ -2033,7 +2062,7 @@ function syncFieldTools(tab,scalar) {
   $("isoBox").hidden=!ready || flux || plot.view!=="Isosurface";
   const available=!!tab.result?.flux&&(flux||tab.view==="solve"&&!tab.comparison&&!tab.result.effect);
   const bounds=scene.range??(flux?[0,tab.result?.flux?.maximum]:[scene.min,scene.max]);
-  const update=()=>{syncFieldTools(tab,true);if(ready||flux)scene.draw()};
+  const update=()=>{syncFieldTools(tab,true);renderViewportTools();if(ready||flux)scene.draw()};
   ScientificStudio.mountFieldControls(host,heading,{
     view:flux?"Streamlines":plot.view,
     appearance:{...plot,ghost:plot.ghost??true},

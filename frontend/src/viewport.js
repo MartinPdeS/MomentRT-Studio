@@ -66,8 +66,9 @@ class Workbench {
         if(xy&&Math.max(...xy.map(Math.abs))<=m.width/2)return {point:[...xy,0]};
       }
     });
-    if (owner) {
-      this.legend = document.createElement("div");
+    this.alternate = container.id === "alternate";
+    if (owner) this.legend = document.createElement("div");
+    if (owner && !this.alternate) {
       for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel", "wheel"])
         this.canvas.addEventListener(
           type,
@@ -84,9 +85,21 @@ class Workbench {
         );
       return;
     }
-    this.reset();
+    this.reset(this.alternate ? "top" : "iso");
+    if (this.alternate) {
+      // Linked gestures use the main camera, just like project comparisons.
+      for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel", "wheel"]) {
+        this.canvas.addEventListener(type, event => {
+          if (!this.tab.linkCameras || (type === "pointermove" && !owner.drag)) return;
+          event.stopImmediatePropagation();
+          if (type === "pointerdown") this.canvas.setPointerCapture(event.pointerId);
+          owner.canvas["on" + type](event);
+        }, {passive:false});
+      }
+    }
     new ResizeObserver(() => this.draw()).observe(container);
     this.canvas.ondblclick = (e) => {
+      if (this.alternate) return (this.tab.linkCameras ? owner : this).reset("top");
       if (this.tab.tool === "measure") return;
       const hit = this.hit(e);
       if(this.field){
@@ -109,6 +122,7 @@ class Workbench {
       this.draw();
     };
     this.canvas.oncontextmenu = (e) => {
+      if (this.alternate) return e.preventDefault();
       const hit = this.hit(e);
       if (!hit?.item) return;
       e.preventDefault();
@@ -126,7 +140,8 @@ class Workbench {
     };
     this.canvas.onpointerdown = (e) => {
       cancelAnimationFrame(this.animation);
-      const fromPeer = e.target !== this.canvas;
+      const fromPeer = e.target !== this.canvas || this.alternate;
+      if (this.alternate) this.canvas.setPointerCapture(e.pointerId);
       if(e.button===1){
         e.preventDefault();
         if(!fromPeer)this.canvas.setPointerCapture(e.pointerId);
@@ -620,10 +635,14 @@ class Workbench {
     }
     return p;
   }
+  cameraPose() {
+    const {az,el,zoom,fitFront,pan,focusPoint} = this;
+    return {az,el,zoom,fitFront,pan,focusPoint};
+  }
   show(tab, field) {
     if (this.tab !== tab) {
       cancelAnimationFrame(this.animation);
-      if (this.tab) this.tab.camera = {az:this.az,el:this.el,zoom:this.zoom,fitFront:this.fitFront,pan:this.pan,focusPoint:this.focusPoint};
+      if (this.tab) this.tab.camera = this.cameraPose();
       this.pan=[0,0];
       Object.assign(this,tab.camera ?? {az:Math.PI/4,el:.56,zoom:1,fitFront:false,focusPoint:null});
     }
@@ -736,12 +755,13 @@ class Workbench {
     this.right = [-s, c, 0];
     this.down = [c * u, s * u, v];
     this.ray = [-c * v, -s * v, u];
-    const focus = (this.owner ?? this).focusPoint;
+    const camera = this.alternate ? this : this.owner ?? this;
+    const focus = camera.focusPoint;
     if (focus) {
       const [x, y] = this.project(...focus);
       this.center = [w - x, h - y];
     }
-    const pan=(this.owner??this).pan;
+    const pan=camera.pan;
     this.center[0]+=pan[0]*w;
     this.center[1]+=pan[1]*h;
     const light = document.documentElement.classList.contains("light");
@@ -771,6 +791,24 @@ class Workbench {
       });
       p.draw();
     }
+    if (!this.owner && !$("alternate").hidden) {
+      const other = this.other ??= new Workbench($("alternate"), null, null, this);
+      if (other.tab !== this.tab) {
+        cancelAnimationFrame(other.animation);
+        Object.assign(other, this.tab.otherCamera ?? {
+          az:-Math.PI/2, el:Math.PI/2, zoom:1, pan:[0,0], focusPoint:null, fitFront:false,
+        });
+      }
+      for (const key of ["tab","field","fieldView","flux","fluxValues","min","max","range","logAvailable","marker"])
+        other[key] = this[key];
+      other.volume.hidden = this.volume.hidden;
+      if (this.tab.linkCameras) {
+        cancelAnimationFrame(other.animation);
+        Object.assign(other, this.cameraPose());
+      }
+      other.draw();
+    }
+    if (this.alternate) this.tab.otherCamera = this.cameraPose();
     if (!this.owner) this.drawCube();
     if (this.tab.grid) {
       // Project the same centered Z-up floor as the mesh into depth-down sample space.
@@ -873,8 +911,8 @@ class Workbench {
     cancelAnimationFrame(this.markerFrame);
     if(this.flux&&plot.mode==="Streamlines"){
       this.drawStreams(this.flux,plot);
-      if(plot.animate)this.markerFrame=requestAnimationFrame(()=>this.draw());
-    }else if(this.field&&!this.owner&&!this.tab.comparison&&this.tab.view==="solve"&&!this.tab.result.effect&&this.tab.result.flux
+      if(plot.animate && !this.owner)this.markerFrame=requestAnimationFrame(()=>this.draw());
+    }else if(this.field&&(!this.owner||this.alternate)&&!this.tab.comparison&&this.tab.view==="solve"&&!this.tab.result.effect&&this.tab.result.flux
       &&(view==="Slice"&&plot.sliceFlow||view==="Surface"&&plot.paths)){
       this.drawStreams(this.tab.result.flux,plot);
     }
@@ -958,7 +996,7 @@ class Workbench {
         labels.push({ label, px, py, rx: r, ry: type === "spheres" ? r : Math.max(2, r * Math.abs(u)), color, item });
       });
     }
-    if (!this.owner && this.field && this.tab.panel === "Section" && !this.tab.collapsed && this.tab.section) {
+    if ((!this.owner || this.alternate) && this.field && this.tab.panel === "Section" && !this.tab.collapsed && this.tab.section) {
       const axis = this.tab.axis ?? 2,
         other = [0, 1, 2].filter((i) => i !== axis);
       const corners = [
@@ -974,11 +1012,11 @@ class Workbench {
       });
       this.path([...corners, corners[0]], "#7bdcff15", "#87def7", 1.4);
     }
-    if (!this.owner && this.field && this.tab.panel === "Line" && !this.tab.collapsed && this.tab.line) {
+    if ((!this.owner || this.alternate) && this.field && this.tab.panel === "Line" && !this.tab.collapsed && this.tab.line) {
       const line = this.tab.line;
       this.path([this.project(...line.slice(0, 3)), this.project(...line.slice(3))], null, "#ffca65", 2);
     }
-    if (!this.owner && this.field) {
+    if ((!this.owner || this.alternate) && this.field) {
       for (const point of [this.tab.lineStart, this.marker])
         if (point) {
           const [x, y] = this.project(...point);
@@ -1116,7 +1154,7 @@ class Workbench {
     const factor=plot.mapping==="asinh"?Math.max(1e-20,this.flux.maximum/100):undefined;
     const map=v=>factor?Math.asinh(v/factor):v;
     const start=map(low);
-    this.colorLimits(this.fluxValues,colors,"|J| W/m²",low,high,factor);
+    if (!this.owner) this.colorLimits(this.fluxValues,colors,"|J| W/m²",low,high,factor);
     ctx.save();
     ctx.lineCap = "round";
     ctx.lineJoin = "round";

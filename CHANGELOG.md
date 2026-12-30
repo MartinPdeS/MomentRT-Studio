@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Add an optional second 3D camera and use shared interactive charts for convergence, depth, line and radial profiles.
+
 ## [0.12.0] - 2026-12-29
 
 - Choose angular orders 3, 5 and 7, quadratic spatial elements and two-level Schwarz in the moment solver inspector. Refine the mesh using monitored detectors.
