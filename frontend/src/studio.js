@@ -611,12 +611,25 @@ function renderViewportTools() {
     renderViewportTools();
     scene.draw();
   };
+  const scalar = plot && !["system","flux","mesh"].includes(current.view);
+  const appearance = changes => {
+    Object.assign(plot,changes);
+    syncFieldTools(current,true);
+    update({});
+  };
   ScientificStudio.mountViewport($("viewActions"), {
     views: available ? {
       added, change: extraView => update({extraView}),
       linked: !!current.linkCameras, link: linkCameras => update({linkCameras}),
       divider: {host:$("views"), percent, change: split => update({split})},
+      crop:scalar?{bounds:plot.bounds,steps:plot.steps??112,set:(bounds,steps)=>appearance({bounds,steps})}:undefined,
       layers: [
+        ...(scalar ? [
+          ...(["Surface","Slice","Clip"].includes(plot.view)?[{label:"Mesh edges",visible:!!plot.overlay,toggle:overlay=>appearance({overlay}),opacity:plot.meshOpacity??.5,fade:meshOpacity=>appearance({meshOpacity})}]:[]),
+          ...(["Slice","Isosurface"].includes(plot.view)?[{label:"Context geometry",visible:plot.ghost!==false,toggle:ghost=>appearance({ghost}),opacity:plot.shellOpacity??.3,fade:shellOpacity=>appearance({shellOpacity})}]:[]),
+          ...(plot.view==="Slice"?[{label:"Contours",visible:!!plot.isolines,toggle:isolines=>appearance({isolines})}]:[]),
+          {label:"Peak marker",visible:!!plot.showMax,toggle:showMax=>appearance({showMax})}
+        ]:[]),
         {label:"Floor grid", visible:!!current.grid, toggle:grid=>update({grid})},
         {label:"Domain frame", visible:current.frame!==false, toggle:frame=>update({frame})},
       ],
@@ -1463,6 +1476,7 @@ function render() {
 const analysisHeader = document.createElement("div");
 analysisHeader.className = "analysisHeader";
 function dashboard() {
+  scene.trackProfile = null;
   const box = $("dashboard"),
     result = current.result;
   // Reuse the chart while Plotly finishes asynchronous axis layout.
@@ -1598,6 +1612,7 @@ async function display(view) {
   const tab = current,
     plots = tab.plots;
   tab.view = view;
+  ScientificStudio.mountFieldLab($("fieldCalculator"),null);
   tab.threshold = tab.thresholds?.[view] ?? null;
   scene.stopSlices();
   scene.unpair();
@@ -1725,7 +1740,23 @@ async function display(view) {
         scene.GridRenderer=renderer.GridRenderer;
         scene.traceStreamline=renderer.traceStreamline;
       }
+      if (field && !tab.comparison && !field.effect) {
+        const original=field;
+        const derived=tab.derived?.source===original ? tab.derived.field : null;
+        ScientificStudio.mountFieldLab($("fieldCalculator"),{
+          fields:[{name:view==="solve"?"Fluence":view,unit:original.unit??"W/m²",values:original.values}],
+          active:derived?.name,
+          apply:next=>{
+            tab.derived={source:original,field:{...original,...next,nodal:null,nodalMinimum:undefined,signed:next.values.some(v=>v<0)}};
+            delete tab.thresholds?.[view];
+            display(view);
+          },
+          reset:()=>{delete tab.derived;delete tab.thresholds?.[view];display(view)},
+        });
+        if(derived)field=derived;
+      }
       scene.show(tab, field);
+      renderViewportTools();
       if (field) dashboard();
       return;
     } catch (error) {

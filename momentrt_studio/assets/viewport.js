@@ -58,7 +58,7 @@ class Workbench {
           const value=sampleGrid(this.field,...sample);
           if(!Number.isFinite(value))return;
           return {point:[(sample[0]-.5)*m.width,(sample[1]-.5)*m.width,sample[2]*m.depth],
-            label:(["Isosurface","Volume"].includes(this.tab.fieldPlots?.[this.tab.view]?.view)?"Top face · ":"")+value.toPrecision(5)+" "+(this.field.unit??"W/m²")};
+            label:(this.gridPlot?.view==="Volume"?"Top face · ":"")+value.toPrecision(5)+" "+(this.field.unit??"W/m²")};
         }
         const item=this.hit(e)?.item;
         if(item)return {point:[item.x,item.y,item.z??0],label:"Center · "+[item.x,item.y,item.z??0].map(n=>+n.toPrecision(4)).join(", ")+" mm"};
@@ -132,6 +132,7 @@ class Workbench {
       this.draw();
     };
     this.canvas.onpointerleave = () => {
+      (this.owner??this).trackProfile?.(null);
       this.probe.dispatchEvent(new CustomEvent("field-sample",{bubbles:true,detail:{value:null}}));
       this.probe.textContent = this.flux ? this.flowHint : "";
       if (!this.hovered) return;
@@ -235,6 +236,7 @@ class Workbench {
           this.draw();
         }
         if (hit?.item && !this.tab.drawLine) {
+          (this.owner??this).trackProfile?.(null);
           this.probe.textContent =
             (hit.item.label || types[hit.type] + " " + (hit.index + 1)) +
             " · Double-click to focus · Right-click to hide";
@@ -602,9 +604,10 @@ class Workbench {
       const point=this.gridRenderer?.pick(e.offsetX,e.offsetY);
       const value=point && sampleGrid(grid,...point);
       this.probe.dispatchEvent(new CustomEvent("field-sample",{bubbles:true,detail:{value}}));
-      if(!point || !Number.isFinite(value)){this.probe.textContent="";return}
+      if(!point || !Number.isFinite(value)){(this.owner??this).trackProfile?.(null);this.probe.textContent="";return}
       const mm=[(point[0]-.5)*m.width,(point[1]-.5)*m.width,point[2]*m.depth];
-      this.probe.textContent=`Interpolated (${mm.map(n=>n.toFixed(2)).join(", ")}) mm · ${value.toPrecision(4)} ${grid.unit??"W/m²"}`;
+      (this.owner??this).trackProfile?.(mm);
+      this.probe.textContent=`${this.gridPlot?.view==="Volume"?"Top face":this.gridPlot?.view==="Isosurface"?"First crossing":"Interpolated"} (${mm.map(n=>n.toFixed(2)).join(", ")}) mm · ${value.toPrecision(4)} ${grid.unit??"W/m²"}`;
       return;
     }
     const xy=this.plane(e,0);
@@ -1245,6 +1248,7 @@ class Workbench {
     this.gridRenderer??=new owner.GridRenderer(this.volume);
     const config={
       field:this.field,view,camera:this,size,low,high,colors,mapping:mode,factor,
+      bounds:plot.bounds,steps:plot.steps,
       signed:this.field.signed,exponent:this.tab.view==="banana"?3:this.field.signed?2.4:1.25,
       planes:owner.slicePlanes,axis:plot.cross?-1:axis,cut,oblique:!!plot.normal,levels,
       transfer:plot.transfer,isolines:view==="Slice" && plot.isolines,

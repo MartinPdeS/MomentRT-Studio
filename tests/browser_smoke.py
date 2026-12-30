@@ -380,7 +380,19 @@ try:
         opacity.fill("0.45")
         assert opacity.input_value() == "0.45"
         page.keyboard.press("Escape")
+        page.get_by_text("Field calculator", exact=True).click()
+        page.get_by_text("Show derived field", exact=True).click()
+        page.wait_for_function("scene.field?.unit === 'dimensionless' && scene.max === 1")
+        page.get_by_text("Field calculator", exact=False).first.click()
+        page.get_by_text("Restore original field", exact=True).click()
+        page.wait_for_function("scene.field === current.result.grid")
         views.click()
+        page.get_by_text("Clipping box & sampling", exact=True).click()
+        page.get_by_label("Crop scalar grid").check()
+        page.get_by_label("Crop X min").fill("24")
+        page.get_by_label("Ray sampling").select_option("224")
+        assert page.evaluate("scene.gridPlot.bounds[0] === .24 && scene.gridPlot.steps === 224")
+        page.get_by_label("Crop scalar grid").uncheck()
         page.get_by_text("Add 3D view", exact=True).click()
         page.get_by_label("Link cameras", exact=True).uncheck()
         page.keyboard.press("Escape")
@@ -388,6 +400,19 @@ try:
         for name in ("Depth", "Line", "Radial"):
             page.locator("#dashboard nav").get_by_text(name, exact=True).click()
             chart = page.get_by_label(name + " profile", exact=True)
+            if name == "Depth":
+                field_views.get_by_role("button", name="Surface", exact=True).click()
+                # Choose a rendered sample clear of object labels and geometry handles.
+                position = page.evaluate("""() => {
+                    for(let y=65; y<scene.canvas.clientHeight-20; y+=6)
+                      for(let x=20; x<scene.canvas.clientWidth-20; x+=6)
+                        if(scene.gridRenderer.pick(x,y) && !scene.hit({offsetX:x,offsetY:y}))return {x,y};
+                }""")
+                assert position
+                page.locator("#drawing").hover(position=position)
+                chart.locator("[data-hover]").wait_for(timeout=5000)
+                page.mouse.move(2, 2)
+                chart.locator("[data-hover]").wait_for(state="hidden", timeout=5000)
             chart.press("ArrowRight")
             assert page.evaluate("scene.marker?.every(Number.isFinite) && scene.other.marker === scene.marker")
             chart.press("Escape")

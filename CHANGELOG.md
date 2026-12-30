@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Link viewport probes to profiles, analyze curves and export figures. Crop scalar grids, adjust ray sampling, inspect isosurface crossings and calculate derived fields.
+
 ## [0.13.0] - 2026-12-30
 
 - Add an optional second 3D camera and use shared interactive charts for convergence, depth, line and radial profiles.

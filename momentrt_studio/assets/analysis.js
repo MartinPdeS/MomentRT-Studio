@@ -356,7 +356,7 @@ function plotAnalysis(box, key) {
       "Display-grid interpolation · coordinates in mm" +
       (key === "Radial" ? " · mean over 64 angles at fixed depth" : "");
   }
-  if (key === "Depth" && tab.view === "solve" && !result.effect && !tab.comparison)
+  if (key === "Depth" && tab.view === "solve" && !result.effect && !tab.comparison && scene.field===result.grid)
     note = result.profiles
       ? "FEM interpolation below each source center"
       : "Nearest display-grid column below each source";
@@ -378,7 +378,7 @@ function plotAnalysis(box, key) {
   }
   if (locate) {
     box.append(curvePlot);
-    ScientificStudio.mountScientificPlot(curvePlot, {
+    const options = {
       horizontal: xTitle, vertical: yTitle, filename: key.toLowerCase(),
       accessibleName: key + " profile",
       series: traces.map(({name, x, y, line, mode}) => ({
@@ -391,7 +391,38 @@ function plotAnalysis(box, key) {
           point.index / Math.max(1, traces[point.series].x.length - 1)) : null;
         scene.draw();
       },
-    });
+    };
+    ScientificStudio.mountScientificPlot(curvePlot, options);
+    // Project the viewport probe onto the closest profile in physical coordinates.
+    let last = "";
+    scene.trackProfile = point => {
+      let cursor = null, cursorSeries = 0, best = Infinity;
+      if (point) {
+        const [x,y,z] = point;
+        const paired = key !== "Radial" && tab.compareMode === "Split" && scene.peer?.field;
+        for (let i=0; i<traces.length; i+=paired?2:1) {
+          const index = paired ? i/2 : i;
+          const start = locate(index,0), end = locate(index,1);
+          const delta = end.map((n,j)=>n-start[j]);
+          const length = Math.hypot(...delta);
+          if (!length) continue;
+          const projection = key === "Radial" ? Math.hypot(x-start[0],y-start[1]) :
+            delta.reduce((sum,n,j)=>sum+n*(point[j]-start[j]),0)/length;
+          if (projection < -1e-8 || projection > length+1e-8) continue;
+          const fraction = Math.min(1,Math.max(0,projection/length));
+          const [a,b,c] = locate(index,fraction);
+          const distance = Math.hypot(x-a,y-b,z-c);
+          if (distance >= best) continue;
+          best = distance;
+          cursorSeries = i;
+          cursor = Math.round(fraction*(traces[i].x.length-1));
+        }
+      }
+      const next = cursorSeries + "/" + cursor;
+      if (next === last) return;
+      last = next;
+      ScientificStudio.mountScientificPlot(curvePlot,{...options,cursor,cursorSeries});
+    };
     const caption = document.createElement("small");
     caption.textContent = note;
     box.append(caption);
